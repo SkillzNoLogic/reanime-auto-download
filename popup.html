@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="popup.css" />
+    <title>Re:ANIME Auto Download</title>
+  </head>
+  <body>
+    <header class="head">
+      <img src="icons/icon48.png" width="36" height="36" alt="" />
+      <div>
+        <h1>Auto Download</h1>
+        <p>reanime.cz &rarr; FlixCloud</p>
+      </div>
+    </header>
+
+    <section class="pref" aria-label="Preferred audio">
+      <span>Preferred audio</span>
+      <div class="seg" role="group" aria-label="Preferred audio">
+        <button id="lang-sub" type="button" data-lang="sub" aria-pressed="true">Sub</button>
+        <button id="lang-dub" type="button" data-lang="dub" aria-pressed="false">Dub</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span id="status-dot" class="dot"></span>
+        <strong id="status-title">No job running</strong>
+      </div>
+      <p id="status-text">Open an anime on reanime.cz and press Download Series next to the Watch Now row.</p>
+      <div id="progress" class="progress" hidden><div id="progress-fill" class="progress-fill"></div></div>
+      <div id="chips" class="chips"></div>
+      <button id="stop" class="stop" type="button" hidden>Stop job</button>
+    </section>
+
+    <footer>
+      Job tabs open and close on their own. Files are saved by Chrome&#39;s built-in downloader.
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

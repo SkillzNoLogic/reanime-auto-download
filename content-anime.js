@@ -1,0 +1,317 @@
+// Context: reanime.cz anime page, content script, MV3.
+// Adds the Download Series control and queues a background job for every episode.
+
+(() => {
+  const WRAP_ID = 'rn-dl-wrap';
+  const MAIN_ID = 'rn-dl-btn';
+  const LABEL_ID = 'rn-dl-label';
+  const LANG_ID = 'rn-dl-lang';
+  const TOAST_ID = 'rn-dl-toast';
+
+  const local = {
+    job: null,
+    pref: { lang: 'sub' },
+    busy: false,
+    busyText: '',
+    toastTimer: null,
+    ensureTimer: null,
+  };
+
+  function errorText(err) {
+    if (!err) return 'Unknown error.';
+    return err.message ? err.message : String(err);
+  }
+
+  function currentSlug() {
+    const match = location.pathname.match(/^\/anime\/([^/?#]+)/);
+    return match ? decodeURIComponent(match[1]) : null;
+  }
+
+  function findRow() {
+    const watch = document.querySelector('a.watch-now-btn');
+    if (watch && watch.parentElement) return watch.parentElement;
+    for (const a of document.querySelectorAll('a[href^="/watch/"]')) {
+      if (a.textContent && a.textContent.trim() === 'Watch Now') return a.parentElement;
+    }
+    return null;
+  }
+
+  function buildWrap() {
+    const wrap = document.createElement('div');
+    wrap.id = WRAP_ID;
+    wrap.className = 'rn-dl-wrap';
+
+    const main = document.createElement('button');
+    main.id = MAIN_ID;
+    main.type = 'button';
+    main.className = 'rn-dl-main';
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p1.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
+    const p2 = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    p2.setAttribute('points', '7 10 12 15 17 10');
+    const p3 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    p3.setAttribute('x1', '12');
+    p3.setAttribute('x2', '12');
+    p3.setAttribute('y1', '15');
+    p3.setAttribute('y2', '3');
+    svg.append(p1, p2, p3);
+
+    const label = document.createElement('span');
+    label.id = LABEL_ID;
+    label.textContent = 'Download Series';
+    main.append(svg, label);
+    main.addEventListener('click', onMainClick);
+
+    const lang = document.createElement('button');
+    lang.id = LANG_ID;
+    lang.type = 'button';
+    lang.className = 'rn-dl-lang';
+    lang.addEventListener('click', onLangClick);
+
+    wrap.append(main, lang);
+    return wrap;
+  }
+
+  function isRunning(job) {
+    return !!job && (job.status === 'running' || job.status === 'stopping');
+  }
+
+  function render() {
+    const wrap = document.getElementById(WRAP_ID);
+    if (!wrap) return;
+
+    const main = document.getElementById(MAIN_ID);
+    const label = document.getElementById(LABEL_ID);
+    const langBtn = document.getElementById(LANG_ID);
+    if (!main || !label || !langBtn) return;
+
+    const slug = currentSlug();
+    const job = local.job;
+    const running = isRunning(job);
+    const prefLang = local.pref && local.pref.lang === 'dub' ? 'dub' : 'sub';
+
+    langBtn.textContent = prefLang.toUpperCase();
+    langBtn.title = `Preferred audio: ${prefLang === 'dub' ? 'Dub' : 'Sub'} — click to switch`;
+    langBtn.disabled = running || local.busy;
+
+    if (local.busy) {
+      main.disabled = true;
+      label.textContent = local.busyText || 'Reading episodes…';
+      main.title = 'Reading the episode list';
+      delete main.dataset.running;
+      return;
+    }
+
+    if (running) {
+      const total = Array.isArray(job.episodes) ? job.episodes.length : 0;
+      const stopping = job.status === 'stopping';
+      main.disabled = stopping;
+      main.dataset.running = '1';
+      if (stopping) {
+        label.textContent = 'Stopping…';
+      } else if (slug && job.slug === slug) {
+        const position = Math.min((Number(job.index) || 0) + 1, total);
+        label.textContent = `Downloading ${position}/${total}`;
+      } else {
+        label.textContent = 'Stop download';
+      }
+      main.title = stopping ? 'Stopping the download job' : 'Click to stop the download job';
+      return;
+    }
+
+    delete main.dataset.running;
+    main.disabled = false;
+    label.textContent = 'Download Series';
+    main.title = 'Download every episode through FlixCloud';
+  }
+
+  function ensureMounted() {
+    if (!currentSlug()) return;
+    const row = findRow();
+    if (!row) return;
+
+    let wrap = document.getElementById(WRAP_ID);
+    if (!wrap) wrap = buildWrap();
+    if (wrap.parentElement !== row) row.appendChild(wrap);
+    render();
+  }
+
+  function scheduleEnsure() {
+    if (local.ensureTimer) return;
+    local.ensureTimer = setTimeout(() => {
+      local.ensureTimer = null;
+      ensureMounted();
+    }, 120);
+  }
+
+  function showToast(text, isError) {
+    let toast = document.getElementById(TOAST_ID);
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = TOAST_ID;
+      document.documentElement.appendChild(toast);
+    }
+    toast.textContent = text;
+    toast.classList.toggle('rn-error', !!isError);
+    toast.classList.add('rn-show');
+    if (local.toastTimer) clearTimeout(local.toastTimer);
+    local.toastTimer = setTimeout(() => {
+      local.toastTimer = null;
+      toast.classList.remove('rn-show');
+    }, 4500);
+  }
+
+  async function loadEpisodes(slug) {
+    const res = await fetch(`/watch/${encodeURIComponent(slug)}`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'text/html' },
+    });
+    if (!res.ok) throw new Error(`Could not read the episode list (HTTP ${res.status}).`);
+    const html = await res.text();
+    const pageHtml = document.documentElement.outerHTML || '';
+
+    const anilistMatch = html.match(/anilist_id:(\d+)/) || pageHtml.match(/anilist_id:(\d+)/);
+    const malMatch = html.match(/mal_id:(\d+)/) || pageHtml.match(/mal_id:(\d+)/);
+    const totalMatch = html.match(/episodes_total:(\d+)/) || pageHtml.match(/episodes_total:(\d+)/);
+    const total = totalMatch ? Number(totalMatch[1]) : 0;
+
+    const nums = new Set();
+    for (const match of html.matchAll(/episodeId:"ep-(\d+)"/g)) {
+      const n = Number(match[1]);
+      if (Number.isInteger(n) && n > 0) nums.add(n);
+    }
+    if (!nums.size) {
+      for (const match of html.matchAll(/episode_number:(\d+)/g)) {
+        const n = Number(match[1]);
+        if (Number.isInteger(n) && n > 0) nums.add(n);
+      }
+    }
+    if (!nums.size && total > 0) {
+      for (let n = 1; n <= total; n += 1) nums.add(n);
+    }
+
+    const heading = document.querySelector('h1');
+    const title = (heading && heading.textContent && heading.textContent.trim()) || slug;
+    return {
+      episodes: [...nums].sort((a, b) => a - b),
+      title,
+      anilistId: anilistMatch ? Number(anilistMatch[1]) : null,
+      malId: malMatch ? Number(malMatch[1]) : null,
+    };
+  }
+
+  async function onMainClick() {
+    const job = local.job;
+    if (isRunning(job)) {
+      try {
+        await chrome.runtime.sendMessage({ type: 'stop-job' });
+      } catch (err) {
+        showToast(errorText(err), true);
+      }
+      return;
+    }
+    if (local.busy) return;
+
+    const slug = currentSlug();
+    if (!slug) return;
+
+    local.busy = true;
+    local.busyText = 'Reading episodes…';
+    render();
+    try {
+      const data = await loadEpisodes(slug);
+      if (!data.episodes.length) throw new Error('No episodes found for this series.');
+      const lang = local.pref && local.pref.lang === 'dub' ? 'dub' : 'sub';
+      const resp = await chrome.runtime.sendMessage({
+        type: 'start-job',
+        payload: {
+          slug,
+          title: data.title,
+          episodes: data.episodes,
+          lang,
+          anilistId: data.anilistId,
+          malId: data.malId,
+        },
+      });
+      if (!resp || !resp.ok) {
+        throw new Error(resp && resp.error ? resp.error : 'The download job could not start.');
+      }
+      const count = data.episodes.length;
+      showToast(`Download job started — ${count} episode${count === 1 ? '' : 's'} queued.`, false);
+    } catch (err) {
+      showToast(errorText(err), true);
+    } finally {
+      local.busy = false;
+      local.busyText = '';
+      render();
+    }
+  }
+
+  async function onLangClick() {
+    if (local.busy || isRunning(local.job)) return;
+    const current = local.pref && local.pref.lang === 'dub' ? 'dub' : 'sub';
+    local.pref = { ...(local.pref || {}), lang: current === 'dub' ? 'sub' : 'dub' };
+    render();
+    try {
+      await chrome.storage.local.set({ pref: local.pref });
+    } catch (err) {
+      showToast(errorText(err), true);
+    }
+  }
+
+  async function loadState() {
+    try {
+      const stored = await chrome.storage.local.get(['job', 'pref']);
+      local.job = stored.job || null;
+      local.pref = stored.pref && stored.pref.lang ? stored.pref : { lang: 'sub' };
+    } catch (err) {
+      showToast(errorText(err), true);
+    }
+    ensureMounted();
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.pref) {
+      local.pref = changes.pref.newValue && changes.pref.newValue.lang ? changes.pref.newValue : { lang: 'sub' };
+    }
+    if (changes.job) {
+      const prev = changes.job.oldValue || null;
+      const next = changes.job.newValue || null;
+      const wasRunning = isRunning(prev);
+      const nowRunning = isRunning(next);
+      if (wasRunning && !nowRunning && next && currentSlug()) {
+        const results = Object.values(next.results || {});
+        const done = results.filter((r) => r && r.status === 'done').length;
+        const failed = results.filter((r) => r && r.status === 'failed').length;
+        if (next.status === 'done') {
+          showToast(
+            `Download job finished — ${done} downloaded${failed ? `, ${failed} failed` : ''}.`,
+            failed > 0
+          );
+        } else if (next.status === 'cancelled') {
+          showToast('Download job stopped.', false);
+        } else if (next.status === 'error') {
+          showToast(`Download job failed${next.error ? `: ${next.error}` : ''}`, true);
+        }
+      }
+      local.job = next;
+    }
+    scheduleEnsure();
+  });
+
+  const observer = new MutationObserver(scheduleEnsure);
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('popstate', scheduleEnsure);
+
+  loadState();
+})();
