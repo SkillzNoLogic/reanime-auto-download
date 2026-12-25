@@ -11,6 +11,7 @@
   const local = {
     job: null,
     pref: { lang: 'sub' },
+    loaded: false,
     busy: false,
     busyText: '',
     toastTimer: null,
@@ -85,6 +86,11 @@
     return !!job && (job.status === 'running' || job.status === 'stopping');
   }
 
+  // Writing unchanged text still counts as a DOM mutation and would re-trigger the observer.
+  function setText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   function render() {
     const wrap = document.getElementById(WRAP_ID);
     if (!wrap) return;
@@ -99,13 +105,13 @@
     const running = isRunning(job);
     const prefLang = local.pref && local.pref.lang === 'dub' ? 'dub' : 'sub';
 
-    langBtn.textContent = prefLang.toUpperCase();
+    setText(langBtn, prefLang.toUpperCase());
     langBtn.title = `Preferred audio: ${prefLang === 'dub' ? 'Dub' : 'Sub'} — click to switch`;
     langBtn.disabled = running || local.busy;
 
     if (local.busy) {
       main.disabled = true;
-      label.textContent = local.busyText || 'Reading episodes…';
+      setText(label, local.busyText || 'Reading episodes…');
       main.title = 'Reading the episode list';
       delete main.dataset.running;
       return;
@@ -117,12 +123,12 @@
       main.disabled = stopping;
       main.dataset.running = '1';
       if (stopping) {
-        label.textContent = 'Stopping…';
+        setText(label, 'Stopping…');
       } else if (slug && job.slug === slug) {
         const position = Math.min((Number(job.index) || 0) + 1, total);
-        label.textContent = `Downloading ${position}/${total}`;
+        setText(label, `Downloading ${position}/${total}`);
       } else {
-        label.textContent = 'Stop download';
+        setText(label, 'Stop download');
       }
       main.title = stopping ? 'Stopping the download job' : 'Click to stop the download job';
       return;
@@ -130,12 +136,12 @@
 
     delete main.dataset.running;
     main.disabled = false;
-    label.textContent = 'Download Series';
+    setText(label, 'Download Series');
     main.title = 'Download every episode through FlixCloud';
   }
 
   function ensureMounted() {
-    if (!currentSlug()) return;
+    if (!local.loaded || !currentSlug()) return;
     const row = findRow();
     if (!row) return;
 
@@ -276,6 +282,7 @@
     } catch (err) {
       showToast(errorText(err), true);
     }
+    local.loaded = true;
     ensureMounted();
   }
 

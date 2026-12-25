@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "Re:ANIME Auto Download",
+  "version": "1.1.0",
+  "description": "Adds a Download Series button to Re:ANIME anime pages and runs every episode through FlixCloud into Firefox's built-in downloader.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "reanime-auto-download@skillznologic",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "permissions": ["tabs", "downloads", "storage"],
+  "host_permissions": ["https://reanime.cz/*", "https://flixcloud.cc/*"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "Re:ANIME Auto Download",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://reanime.cz/*"],
+      "js": ["content-anime.js"],
+      "css": ["content-anime.css"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": ["https://flixcloud.cc/d/*", "https://flixcloud.cc/e/*"],
+      "js": ["content-flix.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
+  ]
+}

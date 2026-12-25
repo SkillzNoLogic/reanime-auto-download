@@ -120,6 +120,29 @@
     return null;
   }
 
+  // FlixCloud's pop-up ad script swallows page clicks until its ad tab opens, which
+  // never happens while the browser blocks pop-ups. Firefox lets a content script reach
+  // the page's own (Svelte) handler, so use that when the click did not arrive.
+  function pressButton(button) {
+    let reached = false;
+    const mark = () => {
+      reached = true;
+    };
+    button.addEventListener('click', mark, true);
+    button.click();
+    button.removeEventListener('click', mark, true);
+    if (reached || button.disabled) return;
+    try {
+      const page = button.wrappedJSObject;
+      if (!page) return;
+      const key = Object.getOwnPropertySymbols(page).find((sym) => sym.description === 'events');
+      const handler = key && page[key] && page[key].click;
+      if (typeof handler === 'function') handler.call(page);
+    } catch {
+      // The page changed its framework; the retry loop keeps clicking.
+    }
+  }
+
   async function waitForAction(timeoutMs) {
     const started = Date.now();
     while (Date.now() - started < timeoutMs) {
@@ -146,14 +169,16 @@
 
     const initial = textOf(button);
     if (/Try Again/i.test(initial)) {
-      button.click();
+      pressButton(button);
       report('link', 'Pressed Try Again');
     } else if (/Get Download Link/i.test(initial)) {
-      button.click();
+      pressButton(button);
       report('link', 'Pressed Get Download Link');
     }
 
     let retries = 0;
+    let linkClicks = 1;
+    let lastLinkClick = Date.now();
     let lastReport = 0;
     const deadline = Date.now() + 120000;
 
@@ -183,7 +208,7 @@
 
         if (/Download File/i.test(text) && !current.disabled) {
           const capture = captureSignedDownload();
-          current.click();
+          pressButton(current);
           report('starting', 'Pressed Download File');
           const captured = await capture;
           if (!captured) {
@@ -206,13 +231,27 @@
           return { ok: true };
         }
 
+        // A click is lost if it lands before the page hydrates or an ad script
+        // swallows it, so press again.
+        if (
+          /Get Download Link/i.test(text) &&
+          !current.disabled &&
+          linkClicks < 6 &&
+          Date.now() - lastLinkClick > 3000
+        ) {
+          linkClicks += 1;
+          lastLinkClick = Date.now();
+          pressButton(current);
+          report('link', 'Pressed Get Download Link again');
+        }
+
         if (/Try Again/i.test(text)) {
           if (retries >= 2) {
             return { ok: false, error: 'FlixCloud could not prepare the download (verification failed).' };
           }
           retries += 1;
           report('retry', 'Retrying the FlixCloud check');
-          current.click();
+          pressButton(current);
           await sleep(600);
           continue;
         }
@@ -231,6 +270,26 @@
     if (window.top !== window) return;
     const aid = decodeURIComponent(path.split('/')[2] || '');
     if (!aid) return;
+
+    // Registered at document_start so it runs before any ad script's click listener.
+    let signedUrlResolver = null;
+
+    window.addEventListener(
+      'click',
+      (event) => {
+        if (!signedUrlResolver) return;
+        const anchor = anchorFromEvent(event);
+        if (!anchor) return;
+        const href = anchor.href || '';
+        if (!isSignedDownloadUrl(href)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const resolve = signedUrlResolver;
+        signedUrlResolver = null;
+        resolve({ href, filename: pageFilename() });
+      },
+      true
+    );
 
     let hello = null;
     for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -252,25 +311,6 @@
     const report = (stage, text, extra) => {
       chrome.runtime.sendMessage({ type: 'download-progress', stage, text, ...(extra || {}) }).catch(() => {});
     };
-
-    let signedUrlResolver = null;
-
-    document.addEventListener(
-      'click',
-      (event) => {
-        if (!signedUrlResolver) return;
-        const anchor = anchorFromEvent(event);
-        if (!anchor) return;
-        const href = anchor.href || '';
-        if (!isSignedDownloadUrl(href)) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const resolve = signedUrlResolver;
-        signedUrlResolver = null;
-        resolve({ href, filename: pageFilename() });
-      },
-      true
-    );
 
     const captureSignedDownload = () =>
       new Promise((resolve) => {

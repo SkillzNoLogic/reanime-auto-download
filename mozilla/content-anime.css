@@ -1,0 +1,130 @@
+.rn-dl-wrap {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: stretch;
+  height: 36px;
+  flex: 0 0 auto;
+  font-family: inherit;
+  line-height: 1;
+}
+
+.rn-dl-main {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px 0 0 6px;
+  background: var(--primary, oklch(76.8% 0.233 130.85));
+  color: #000;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  text-transform: none;
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+.rn-dl-main:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.rn-dl-main:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.rn-dl-main:focus-visible,
+.rn-dl-lang:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.rn-dl-main svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  display: block;
+}
+
+.rn-dl-lang {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 36px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid #3f3f46;
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+  background: #18181b;
+  color: #e4e4e7;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none;
+  text-transform: none;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.rn-dl-lang:hover:not(:disabled) {
+  background: #27272a;
+}
+
+.rn-dl-lang:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+#rn-dl-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483647;
+  max-width: min(420px, calc(100vw - 36px));
+  padding: 10px 14px;
+  border: 1px solid #3f3f46;
+  border-radius: 8px;
+  background: #18181b;
+  color: #f4f4f5;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+#rn-dl-toast.rn-show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+#rn-dl-toast.rn-error {
+  border-color: #b91c1c;
+}
+
+@media (max-width: 767px) {
+  .rn-dl-wrap {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .rn-dl-main {
+    flex: 1 1 auto;
+  }
+}

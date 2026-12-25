@@ -4,16 +4,16 @@
 
 <p align="center">
   <a href="#install"><img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-8fd400?style=flat-square&logo=googlechrome&logoColor=09090b"></a>
-  <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/tag/v1.0.0"><img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-18181b?style=flat-square"></a>
-  <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/latest"><img alt="Download ZIP" src="https://img.shields.io/badge/download-ZIP-8fd400?style=flat-square&logo=github&logoColor=09090b"></a>
+  <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/tag/v1.1.0"><img alt="Version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-18181b?style=flat-square"></a>
+  <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/latest"><img alt="Download" src="https://img.shields.io/badge/download-Chrome%20%7C%20Opera%20%7C%20Firefox%20%7C%20Zen-8fd400?style=flat-square&logo=github&logoColor=09090b"></a>
   <a href="#troubleshooting"><img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-18181b?style=flat-square"></a>
   <a href="#how-it-works"><img alt="Chrome built-in downloader" src="https://img.shields.io/badge/saves%20with-Chrome%20downloads-8fd400?style=flat-square"></a>
   <a href="#use"><img alt="Made for reanime.cz" src="https://img.shields.io/badge/made%20for-reanime.cz-18181b?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <b>One click. Every episode. Straight to Chrome's built-in downloader.</b><br>
-  A small Chrome extension that adds a <b>Download Series</b> button to Re:ANIME anime pages and walks every episode through the FlixCloud player and download gate for you.
+  <b>One click. Every episode. Straight to your browser's built-in downloader.</b><br>
+  A small extension for Chrome, Opera, Firefox, and Zen that adds a <b>Download Series</b> button to Re:ANIME anime pages and walks every episode through the FlixCloud player and download gate for you.
 </p>
 
 ---
@@ -57,32 +57,48 @@ Clicking through a whole season is twenty tabs and twelve countdowns. This exten
 
 ## Install
 
-No build tools, no package install. The extension is the folder.
+No build tools, no package install. Pick the files for your browser:
 
-### From the release zip
+| Browser | Unpacked | Packaged |
+|---|---|---|
+| **Chrome** | [`chrome-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.1.0/reanime-auto-download-v1.1.0-chrome-unpacked.zip) | [`chrome.crx`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.1.0/reanime-auto-download-v1.1.0-chrome.crx) |
+| **Opera** | [`opera-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.1.0/reanime-auto-download-v1.1.0-opera-unpacked.zip) | [`opera.crx`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.1.0/reanime-auto-download-v1.1.0-opera.crx) |
+| **Firefox 142+** | [`firefox-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.1.0/reanime-auto-download-v1.1.0-firefox-unpacked.zip) | [`firefox.xpi`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.1.0/reanime-auto-download-v1.1.0-firefox.xpi) |
+| **Zen** | [`zen-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.1.0/reanime-auto-download-v1.1.0-zen-unpacked.zip) | [`zen.xpi`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.1.0/reanime-auto-download-v1.1.0-zen.xpi) |
 
-1. Download [`reanime-auto-download-v1.0.0.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.0.0/reanime-auto-download-v1.0.0.zip) from the [latest release](https://github.com/SkillzNoLogic/reanime-auto-download/releases/latest) and extract it.
-2. Open `chrome://extensions`.
+The unpacked zip is the simplest choice in Chrome, Opera, and regular Firefox. The packaged files are not signed by any browser store, so browsers restrict them as described below.
+
+### Chrome and Opera
+
+1. Download and extract the unpacked zip for your browser.
+2. Open `chrome://extensions` (Chrome) or `opera://extensions` (Opera).
 3. Turn on **Developer mode**.
 4. Press **Load unpacked** and select the extracted `reanime-auto-download` folder.
-5. Pin **Re:ANIME Auto Download** from the extensions menu.
+
+Chrome blocks `.crx` files that do not come from the Chrome Web Store, so use the unpacked zip there. The `.crx` is for setups that allow it.
+
+### Firefox
+
+1. Download and extract `firefox-unpacked.zip`.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Press **Load Temporary Add-on…** and select `manifest.json` in the extracted folder.
+
+Firefox removes temporary add-ons when it closes, so load it again after a restart. Regular Firefox refuses the unsigned `.xpi`. Firefox Developer Edition, Nightly, and ESR can install it after `xpinstall.signatures.required` is set to `false` in `about:config`.
+
+### Zen
+
+1. Open `about:config` and set `xpinstall.signatures.required` to `false`. This turns off signature checks for every add-on, so only install files you trust.
+2. Download `zen.xpi`, open `about:addons`, and choose **Install Add-on From File…** from the gear menu.
+
+To leave that setting alone, load `zen-unpacked.zip` temporarily with the Firefox steps.
 
 ### From GitHub
 
-1. Clone or download this repository:
+```bash
+git clone https://github.com/SkillzNoLogic/reanime-auto-download.git
+```
 
-   ```bash
-   git clone https://github.com/SkillzNoLogic/reanime-auto-download.git
-   ```
-
-   Or use **Code → Download ZIP** and extract it.
-
-2. Open `chrome://extensions`.
-3. Turn on **Developer mode**.
-4. Press **Load unpacked** and select the `reanime-auto-download` folder.
-5. Pin **Re:ANIME Auto Download** from the extensions menu.
-
-The manifest asks for the `downloads` permission. If Chrome shows a new-permission notice after an update, accept it and reload the extension.
+Load the repository root in Chrome or Opera, or `mozilla/manifest.json` in Firefox or Zen.
 
 ## Use
 
@@ -127,6 +143,14 @@ The FlixCloud page normally starts its download by clicking a temporary anchor. 
 
 That makes the download item belong to this extension (`byExtensionId` is set). FDM's browser integration skips downloads created by other extensions, so FDM stays out of the flow and Chrome's built-in downloader owns the file. The download also appears in Chrome's download UI with the FlixCloud filename and can be paused or cancelled there like any other Chrome download.
 
+### Firefox and Zen
+
+`mozilla/` is a self-contained port with the same features. It runs `background.js` as an event page, because Firefox does not support extension service workers, and saves files with Firefox's own downloader.
+
+FlixCloud's pop-up ad script swallows clicks until its ad tab opens, and Firefox's pop-up blocker stops that tab. When a click does not reach the button, the Firefox build calls the button's own handler instead. The countdown and Cloudflare check still run as usual.
+
+Whether Free Download Manager's Firefox integration also leaves these downloads alone has not been checked.
+
 ### Main parts
 
 | File | Role |
@@ -138,6 +162,8 @@ That makes the download item belong to this extension (`byExtensionId` is set). 
 | `content-flix.js` | `/e/` player download control; `/d/` Get Download Link → countdown → Download File; captures the signed link |
 | `popup.html`, `popup.css`, `popup.js` | Status, SUB/DUB preference, Stop job |
 | `tools/make-icons.py` | Regenerates `icons/icon16.png`, `icon48.png`, `icon128.png` |
+| `mozilla/` | Firefox and Zen port |
+| `tools/package.sh` | Builds the release files for all four browsers into `dist/` |
 | `docs/` | Banner and screenshots used by this README |
 
 ### How the episode list is found
@@ -161,6 +187,7 @@ No analytics, no remote scripts, no background network calls beyond reanime.cz a
 | What happens | What it means | Fix |
 |---|---|---|
 | No **Download Series** button | The content script only mounts on `/anime/<slug>` pages and re-mounts after SPA navigation. The site's action row may have changed. | Reload the anime page. If it still misses, check the selector in `findRow()` in `content-anime.js`. |
+| The first press does nothing, or opens an ad | Re:ANIME's ad script took the first click on the page. | Press the button again. |
 | `No FlixCloud source was found for episode N.` | Re:ANIME has no FlixCloud source for that episode, or the embed never loaded and the API returned an empty server list. | The job skips it and continues. Retry the episode later if the source was just added. |
 | `Complete the check above to continue.` | FlixCloud's Cloudflare Turnstile wants a click. | The tab is brought to the front; complete the check there. The job waits up to two minutes. |
 | `FlixCloud could not prepare the download (verification failed).` | Turnstile failed after two retries. | Run the episode again, or disable content blockers for `flixcloud.cc` and retry. |
@@ -193,13 +220,15 @@ reanime-auto-download/
 │   ├── icon16.png
 │   ├── icon48.png
 │   └── icon128.png
+├── mozilla/               Firefox and Zen port (own manifest and copies of the scripts)
 ├── docs/
 │   ├── banner.svg
 │   ├── anime-page.png
 │   ├── popup.png
 │   └── flixcloud.png
 ├── tools/
-│   └── make-icons.py
+│   ├── make-icons.py
+│   └── package.sh
 ├── .gitignore
 └── README.md
 ```
@@ -213,10 +242,21 @@ reanime-auto-download/
   python3 tools/make-icons.py
   ```
 
+- **Two copies.** `mozilla/` holds its own copies of the scripts. Make shared changes in both places.
+- **Packaging.** Build every release file into `dist/`; the versions in both manifests must match:
+
+  ```bash
+  CRX_KEY=/path/to/key.pem tools/package.sh
+  ```
+
+  The key is private and fixes the extension id, so keep it out of the repository. Without `CRX_KEY`, the `.crx` files are skipped.
+
 - **Debugging.** The service worker logs live under the extension's **service worker** link at `chrome://extensions`; the download page and anime page logs live in their own DevTools consoles.
 - **Testing changes.** The flow is text- and selector-driven. If FlixCloud changes its button wording, update the regexes in `findActionButton()` and `runDownloadFlow()` in `content-flix.js`. If the player control's class changes, update `findDownloadControl()`.
 
 ## Colophon
+
+**SUB/DUB depends on Re:ANIME: some dubs are still subbed.**
 
 Not affiliated with Re:ANIME, FlixCloud, or Free Download Manager.
 
