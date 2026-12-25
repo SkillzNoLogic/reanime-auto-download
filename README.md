@@ -4,7 +4,8 @@
 
 <p align="center">
   <a href="#install"><img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-8fd400?style=flat-square&logo=googlechrome&logoColor=09090b"></a>
-  <a href="#install"><img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-18181b?style=flat-square"></a>
+  <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/tag/v1.0.0"><img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-18181b?style=flat-square"></a>
+  <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/latest"><img alt="Download ZIP" src="https://img.shields.io/badge/download-ZIP-8fd400?style=flat-square&logo=github&logoColor=09090b"></a>
   <a href="#troubleshooting"><img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-18181b?style=flat-square"></a>
   <a href="#how-it-works"><img alt="Chrome built-in downloader" src="https://img.shields.io/badge/saves%20with-Chrome%20downloads-8fd400?style=flat-square"></a>
   <a href="#use"><img alt="Made for reanime.cz" src="https://img.shields.io/badge/made%20for-reanime.cz-18181b?style=flat-square"></a>
@@ -57,6 +58,14 @@ Clicking through a whole season is twenty tabs and twelve countdowns. This exten
 ## Install
 
 No build tools, no package install. The extension is the folder.
+
+### From the release zip
+
+1. Download [`reanime-auto-download-v1.0.0.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.0.0/reanime-auto-download-v1.0.0.zip) from the [latest release](https://github.com/SkillzNoLogic/reanime-auto-download/releases/latest) and extract it.
+2. Open `chrome://extensions`.
+3. Turn on **Developer mode**.
+4. Press **Load unpacked** and select the extracted `reanime-auto-download` folder.
+5. Pin **Re:ANIME Auto Download** from the extensions menu.
 
 ### From GitHub
 
