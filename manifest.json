@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Re:ANIME Auto Download",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Adds a Download Series button to Re:ANIME anime pages and runs every episode through FlixCloud into Chrome's built-in downloader.",
   "permissions": [
     "tabs",
