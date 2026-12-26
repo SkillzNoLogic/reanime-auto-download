@@ -13,12 +13,11 @@ MOZ_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["
 [ "$VERSION" = "$MOZ_VERSION" ] || { echo "Version mismatch: $VERSION vs $MOZ_VERSION" >&2; exit 1; }
 
 rm -rf "$DIST"
-for browser in chrome opera firefox zen; do
+for browser in chrome opera firefox+zen; do
   case "$browser" in
     chrome)  src="$ROOT";         from=Chrome;  to=Chrome ;;
     opera)   src="$ROOT";         from=Chrome;  to=Opera ;;
-    firefox) src="$ROOT/mozilla"; from=Firefox; to=Firefox ;;
-    zen)     src="$ROOT/mozilla"; from=Firefox; to=Zen ;;
+    firefox+zen) src="$ROOT/mozilla"; from=Firefox; to=Firefox ;;
   esac
   dir="$DIST/$browser/reanime-auto-download"
   name="reanime-auto-download-v$VERSION-$browser"
@@ -32,7 +31,7 @@ for browser in chrome opera firefox zen; do
 
   (cd "$DIST/$browser" && zip -qrX "$DIST/$name-unpacked.zip" reanime-auto-download)
   case "$browser" in
-    firefox|zen) (cd "$dir" && zip -qrX "$DIST/$name.xpi" .) ;;
+    firefox+zen) (cd "$dir" && zip -qrX "$DIST/$name.xpi" .) ;;
     *)
       if [ -n "${CRX_KEY:-}" ]; then
         "$CHROME" --pack-extension="$dir" --pack-extension-key="$CRX_KEY" --user-data-dir="$(mktemp -d)" --no-first-run >/dev/null 2>&1 || true

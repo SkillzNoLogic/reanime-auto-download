@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="#install"><img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-8fd400?style=flat-square&logo=googlechrome&logoColor=09090b"></a>
-  <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/tag/v1.2.0"><img alt="Version 1.2.0" src="https://img.shields.io/badge/version-1.2.0-18181b?style=flat-square"></a>
+  <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/tag/v1.2.1"><img alt="Version 1.2.1" src="https://img.shields.io/badge/version-1.2.1-18181b?style=flat-square"></a>
   <a href="https://github.com/SkillzNoLogic/reanime-auto-download/releases/latest"><img alt="Download" src="https://img.shields.io/badge/download-Chrome%20%7C%20Opera%20%7C%20Firefox%20%7C%20Zen-8fd400?style=flat-square&logo=github&logoColor=09090b"></a>
   <a href="#troubleshooting"><img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-18181b?style=flat-square"></a>
   <a href="#how-it-works"><img alt="Chrome built-in downloader" src="https://img.shields.io/badge/saves%20with-Chrome%20downloads-8fd400?style=flat-square"></a>
@@ -62,10 +62,9 @@ No build tools, no package install. Pick the files for your browser:
 
 | Browser | Unpacked | Packaged |
 |---|---|---|
-| **Chrome** | [`chrome-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.0/reanime-auto-download-v1.2.0-chrome-unpacked.zip) | [`chrome.crx`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.0/reanime-auto-download-v1.2.0-chrome.crx) |
-| **Opera** | [`opera-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.0/reanime-auto-download-v1.2.0-opera-unpacked.zip) | [`opera.crx`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.0/reanime-auto-download-v1.2.0-opera.crx) |
-| **Firefox 142+** | [`firefox-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.0/reanime-auto-download-v1.2.0-firefox-unpacked.zip) | [`firefox.xpi`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.0/reanime-auto-download-v1.2.0-firefox.xpi) |
-| **Zen** | [`zen-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.0/reanime-auto-download-v1.2.0-zen-unpacked.zip) | [`zen.xpi`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.0/reanime-auto-download-v1.2.0-zen.xpi) |
+| **Chrome** | [`chrome-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.1/reanime-auto-download-v1.2.1-chrome-unpacked.zip) | [`chrome.crx`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.1/reanime-auto-download-v1.2.1-chrome.crx) |
+| **Opera** | [`opera-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.1/reanime-auto-download-v1.2.1-opera-unpacked.zip) | [`opera.crx`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.1/reanime-auto-download-v1.2.1-opera.crx) |
+| **Firefox 142+ and Zen** | [`firefox+zen-unpacked.zip`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.1/reanime-auto-download-v1.2.1-firefox%2Bzen-unpacked.zip) | [`firefox+zen.xpi`](https://github.com/SkillzNoLogic/reanime-auto-download/releases/download/v1.2.1/reanime-auto-download-v1.2.1-firefox%2Bzen.xpi) |
 
 The unpacked zip is the simplest choice in Chrome, Opera, and regular Firefox. The packaged files are not signed by any browser store, so browsers restrict them as described below.
 
@@ -80,7 +79,7 @@ Chrome blocks `.crx` files that do not come from the Chrome Web Store, so use th
 
 ### Firefox
 
-1. Download and extract `firefox-unpacked.zip`.
+1. Download and extract `firefox+zen-unpacked.zip`.
 2. Open `about:debugging#/runtime/this-firefox`.
 3. Press **Load Temporary Add-on…** and select `manifest.json` in the extracted folder.
 
@@ -89,9 +88,9 @@ Firefox removes temporary add-ons when it closes, so load it again after a resta
 ### Zen
 
 1. Open `about:config` and set `xpinstall.signatures.required` to `false`. This turns off signature checks for every add-on, so only install files you trust.
-2. Download `zen.xpi`, open `about:addons`, and choose **Install Add-on From File…** from the gear menu.
+2. Download `firefox+zen.xpi`, open `about:addons`, and choose **Install Add-on From File…** from the gear menu.
 
-To leave that setting alone, load `zen-unpacked.zip` temporarily with the Firefox steps.
+To leave that setting alone, load `firefox+zen-unpacked.zip` temporarily with the Firefox steps.
 
 ### From GitHub
 
@@ -164,7 +163,7 @@ Whether Free Download Manager's Firefox integration also leaves these downloads 
 | `popup.html`, `popup.css`, `popup.js` | Status, SUB/DUB preference, episodes-at-once selector, Stop job |
 | `tools/make-icons.py` | Regenerates `icons/icon16.png`, `icon48.png`, `icon128.png` |
 | `mozilla/` | Firefox and Zen port |
-| `tools/package.sh` | Builds the release files for all four browsers into `dist/` |
+| `tools/package.sh` | Builds the Chrome, Opera, and shared Firefox + Zen release files into `dist/` |
 | `docs/` | Banner and screenshots used by this README |
 
 ### How the episode list is found
@@ -182,7 +181,7 @@ The anime page does not render an episode list, so `content-anime.js` fetches `/
 | `storage` | Keep job progress and the SUB/DUB / episodes-at-once preferences in `chrome.storage.local`. |
 | `https://reanime.cz/*` | Inject the button, read the episode list, and call the optional `/api/flix/...` fallback. |
 | `https://flixcloud.cc/*` | Open the `/d/` download page directly (or the player download control on fallback) and run the download flow. |
-| `https://challenges.cloudflare.com/*` | Run the background-tab shim inside Cloudflare's check. This applies to Cloudflare checks on every site, not only FlixCloud. |
+| `https://challenges.cloudflare.com/*` | Run the background-tab shim inside Cloudflare's check on FlixCloud pages. On any other site the script exits without changing anything. |
 
 No analytics, no remote scripts, no background network calls beyond reanime.cz and FlixCloud.
 
@@ -247,7 +246,7 @@ reanime-auto-download/
   python3 tools/make-icons.py
   ```
 
-- **Two copies.** `mozilla/` holds its own copies of the scripts. Make shared changes in both places; `tools/package.sh` derives the Opera and Zen builds from the Chrome and Firefox sources.
+- **Two copies.** `mozilla/` holds its own copies of the scripts. Make shared changes in both places; `tools/package.sh` derives the Opera build from the Chrome source and packs `mozilla/` as the shared `firefox+zen` build.
 - **Packaging.** Build every release file into `dist/`; the versions in both manifests must match:
 
   ```bash

@@ -15,12 +15,12 @@ A Chrome Manifest V3 extension in plain JavaScript that adds a **Download Series
 
 Verifying a behaviour change means running a real job against the live sites.
 
-- **Package all browsers:** `CRX_KEY=/path/to/key.pem tools/package.sh` writes Chrome, Opera, Firefox and Zen files to `dist/`. Without `CRX_KEY` it skips the `.crx` files.
+- **Package all browsers:** `CRX_KEY=/path/to/key.pem tools/package.sh` writes Chrome, Opera and shared `firefox+zen` files to `dist/`. Without `CRX_KEY` it skips the `.crx` files.
 - **Lint the Firefox port:** `npx web-ext lint -s mozilla`
 
 ## Browser builds
 
-The repo root is the Chrome source. `mozilla/` is a self-contained Firefox port: same scripts, with "Firefox" in user-visible text and its own manifest (`background.scripts` event page, `browser_specific_settings`). **Shared changes must be made in both places.** Opera and Zen have no source of their own; `package.sh` derives them by replacing the browser name.
+The repo root is the Chrome source. `mozilla/` is a self-contained Firefox port: same scripts, with neutral "browser" wording in user-visible text (one build serves both Firefox and Zen) and its own manifest (`background.scripts` event page, `browser_specific_settings`). **Shared changes must be made in both places.** Opera has no source of its own; `package.sh` derives it from the root by replacing the browser name.
 
 ## Architecture
 
@@ -29,7 +29,7 @@ Three isolated contexts cooperate:
 - `background.js` (service worker) owns the job: a worker pool of up to `job.concurrency` episodes (1/6/12/24), direct FlixCloud source lookup, tab lifecycle, timeouts, and the `chrome.downloads.download()` call.
 - `content-anime.js` mounts the button, scrapes the episode list from the HTML of `/watch/<slug>`, shows the episode picker modal (all episodes checked by default), and sends `start-job` / `stop-job`.
 - `content-flix.js` handles two FlixCloud pages: `/e/` (player embed, in an iframe of the watch tab) and `/d/` (download page, top frame only).
-- `content-flix-main.js` runs in the MAIN world at `document_start` on `/d/*` only: it forces `document.hidden`/`visibilityState` to visible, drops `visibilitychange` listeners, uses timer-backed `requestAnimationFrame`, and — while `content-flix.js` has `data-rn-skip-timers` on `<html>` — drains qualifying `setInterval` calls (500–5000ms) via microtasks with a fake clearInterval-able id so FlixCloud's 12×1s countdown finishes instantly (0s) while verification runs in parallel. The content script sets that attribute only around the synchronous click that creates the countdown and removes it in `finally`, so Turnstile's own timers are never accelerated. The same shim is also injected into the `https://challenges.cloudflare.com/*` iframe (`all_frames`, MAIN world) so Turnstile sees a visible/focused document and timer-backed rAF even when the download tab is in the background.
+- `content-flix-main.js` runs in the MAIN world at `document_start` on `/d/*` only: it forces `document.hidden`/`visibilityState` to visible, drops `visibilitychange` listeners, uses timer-backed `requestAnimationFrame`, and — while `content-flix.js` has `data-rn-skip-timers` on `<html>` — drains qualifying `setInterval` calls (500–5000ms) via microtasks with a fake clearInterval-able id so FlixCloud's 12×1s countdown finishes instantly (0s) while verification runs in parallel. The content script sets that attribute only around the synchronous click that creates the countdown and removes it in `finally`, so Turnstile's own timers are never accelerated. The same shim is also injected into the `https://challenges.cloudflare.com/*` iframe (`all_frames`, MAIN world) so Turnstile sees a visible/focused document and timer-backed rAF even when the download tab is in the background. The manifest can only match that frame on every site, so `onFlixCloud()` at the top of the shim exits unless `flixcloud.cc` embeds it; keep that guard.
 
 `popup.js` only renders state, sets the language and episodes-at-once preferences, and sends `stop-job`. `content-anime.js` owns the episode-selection modal (`#rn-dl-picker`): **Download Series** loads the episode list and opens a checkbox grid with all episodes selected; only the checked subset is sent to `start-job`.
 

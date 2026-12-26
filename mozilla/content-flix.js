@@ -245,9 +245,9 @@
             return { ok: false, error: err && err.message ? err.message : String(err) };
           }
           if (!resp || !resp.ok) {
-            return { ok: false, error: (resp && resp.error) || 'Firefox could not start the download.' };
+            return { ok: false, error: (resp && resp.error) || 'The browser could not start the download.' };
           }
-          report('starting', 'Firefox download started');
+          report('starting', 'Browser download started');
           return { ok: true };
         }
 

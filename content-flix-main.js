@@ -3,6 +3,21 @@
 // and Turnstile verification progressing while the tab is in the background.
 
 (() => {
+  // The manifest can only match Cloudflare's frame on every site, so leave it alone
+  // unless FlixCloud is the page embedding it.
+  function onFlixCloud() {
+    const flix = 'https://flixcloud.cc';
+    if (location.origin === flix) return true;
+    const ancestors = location.ancestorOrigins;
+    if (ancestors) return Array.from(ancestors).includes(flix);
+    try {
+      return new URL(document.referrer).origin === flix;
+    } catch {
+      return false;
+    }
+  }
+  if (!onFlixCloud()) return;
+
   try {
     const forceGet = (target, prop, value) => {
       try {

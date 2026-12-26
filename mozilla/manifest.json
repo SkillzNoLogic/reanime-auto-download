@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Re:ANIME Auto Download",
-  "version": "1.2.0",
-  "description": "Adds a Download Series button to Re:ANIME anime pages and runs every episode through FlixCloud into Firefox's built-in downloader.",
+  "version": "1.2.1",
+  "description": "Adds a Download Series button to Re:ANIME anime pages and runs every episode through FlixCloud into the browser's built-in downloader.",
   "browser_specific_settings": {
     "gecko": {
       "id": "reanime-auto-download@skillznologic",

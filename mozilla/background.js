@@ -350,7 +350,7 @@ async function waitForDownloadStart(downloadId) {
     }
     if (item) {
       if (item.state === 'interrupted') {
-        return { ok: false, error: item.error || 'Firefox interrupted the download.' };
+        return { ok: false, error: item.error || 'The browser interrupted the download.' };
       }
       if (item.state === 'in_progress' || item.state === 'complete') {
         await sleep(800);
@@ -361,14 +361,14 @@ async function waitForDownloadStart(downloadId) {
           again = null;
         }
         if (again && again.state === 'interrupted') {
-          return { ok: false, error: again.error || 'Firefox interrupted the download.' };
+          return { ok: false, error: again.error || 'The browser interrupted the download.' };
         }
         return { ok: true };
       }
     }
     await sleep(150);
   }
-  return { ok: false, error: 'Firefox did not start the download in time.' };
+  return { ok: false, error: 'The browser did not start the download in time.' };
 }
 
 async function handleDownloadUrl(message, sender) {
@@ -382,7 +382,7 @@ async function handleDownloadUrl(message, sender) {
     return { ok: false, error: 'FlixCloud returned an unexpected download URL.' };
   }
   const filename = sanitizeDownloadFilename(message && message.filename);
-  updateRuntimeStage(rt, 'starting', 'Starting the Firefox download');
+  updateRuntimeStage(rt, 'starting', 'Starting the browser download');
   try {
     const downloadId = await chrome.downloads.download({
       url,
@@ -390,11 +390,11 @@ async function handleDownloadUrl(message, sender) {
       saveAs: false,
       conflictAction: 'uniquify',
     });
-    if (typeof downloadId !== 'number') throw new Error('Firefox did not return a download id.');
+    if (typeof downloadId !== 'number') throw new Error('The browser did not return a download id.');
     const started = await waitForDownloadStart(downloadId);
     if (!started.ok) throw new Error(started.error);
     rt.downloadId = downloadId;
-    updateRuntimeStage(rt, 'starting', 'Firefox download started');
+    updateRuntimeStage(rt, 'starting', 'Browser download started');
     return { ok: true, downloadId };
   } catch (err) {
     return { ok: false, error: errorText(err) };
