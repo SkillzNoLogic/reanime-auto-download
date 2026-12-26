@@ -7,20 +7,34 @@
   const LABEL_ID = 'rn-dl-label';
   const LANG_ID = 'rn-dl-lang';
   const TOAST_ID = 'rn-dl-toast';
+  const PICKER_ID = 'rn-dl-picker';
+  const CONCURRENCY_OPTIONS = [1, 6, 12, 24];
+  const DEFAULT_CONCURRENCY = 6;
 
   const local = {
     job: null,
-    pref: { lang: 'sub' },
+    pref: { lang: 'sub', concurrency: DEFAULT_CONCURRENCY },
     loaded: false,
     busy: false,
     busyText: '',
     toastTimer: null,
     ensureTimer: null,
+    pickerCleanup: null,
   };
 
   function errorText(err) {
     if (!err) return 'Unknown error.';
     return err.message ? err.message : String(err);
+  }
+
+  function normalizePref(pref) {
+    const base = pref && typeof pref === 'object' ? pref : {};
+    const concurrency = Number(base.concurrency);
+    return {
+      ...base,
+      lang: base.lang === 'dub' ? 'dub' : 'sub',
+      concurrency: CONCURRENCY_OPTIONS.includes(concurrency) ? concurrency : DEFAULT_CONCURRENCY,
+    };
   }
 
   function currentSlug() {
@@ -103,7 +117,7 @@
     const slug = currentSlug();
     const job = local.job;
     const running = isRunning(job);
-    const prefLang = local.pref && local.pref.lang === 'dub' ? 'dub' : 'sub';
+    const prefLang = normalizePref(local.pref).lang;
 
     setText(langBtn, prefLang.toUpperCase());
     langBtn.title = `Preferred audio: ${prefLang === 'dub' ? 'Dub' : 'Sub'} — click to switch`;
@@ -125,8 +139,19 @@
       if (stopping) {
         setText(label, 'Stopping…');
       } else if (slug && job.slug === slug) {
-        const position = Math.min((Number(job.index) || 0) + 1, total);
-        setText(label, `Downloading ${position}/${total}`);
+        const concurrency = Math.max(1, Number(job.concurrency) || 1);
+        if (concurrency > 1) {
+          const results = job.results || {};
+          const completed = Object.values(results).filter(
+            (r) => r && (r.status === 'done' || r.status === 'failed')
+          ).length;
+          const active = job.progress && typeof job.progress === 'object' ? Object.keys(job.progress).length : 0;
+          const shown = Math.min(total, completed + active);
+          setText(label, `Downloading ${shown}/${total}`);
+        } else {
+          const position = Math.min((Number(job.index) || 0) + 1, total);
+          setText(label, `Downloading ${position}/${total}`);
+        }
       } else {
         setText(label, 'Stop download');
       }
@@ -174,6 +199,137 @@
       local.toastTimer = null;
       toast.classList.remove('rn-show');
     }, 4500);
+  }
+
+  function closeEpisodePicker() {
+    const existing = document.getElementById(PICKER_ID);
+    if (existing) existing.remove();
+    if (local.pickerCleanup) {
+      const cleanup = local.pickerCleanup;
+      local.pickerCleanup = null;
+      cleanup();
+    }
+  }
+
+  function openEpisodePicker(data) {
+    closeEpisodePicker();
+    return new Promise((resolve) => {
+      const episodes = data.episodes || [];
+      let settled = false;
+      const finish = (selected) => {
+        if (settled) return;
+        settled = true;
+        closeEpisodePicker();
+        resolve(selected);
+      };
+
+      const overlay = document.createElement('div');
+      overlay.id = PICKER_ID;
+      overlay.className = 'rn-dl-overlay';
+
+      const dialog = document.createElement('div');
+      dialog.className = 'rn-dl-dialog';
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.setAttribute('aria-label', 'Select episodes to download');
+
+      const head = document.createElement('div');
+      head.className = 'rn-dl-dialog-head';
+      const title = document.createElement('h2');
+      title.textContent = data.title ? `Select episodes · ${data.title}` : 'Select episodes';
+      const subtitle = document.createElement('p');
+      subtitle.textContent = 'Choose the episodes to download. All episodes are selected by default.';
+      head.append(title, subtitle);
+
+      const tools = document.createElement('div');
+      tools.className = 'rn-dl-picker-tools';
+      const count = document.createElement('span');
+      count.className = 'rn-dl-picker-count';
+      const selectAll = document.createElement('button');
+      selectAll.type = 'button';
+      selectAll.className = 'rn-dl-picker-link';
+      selectAll.textContent = 'Select all';
+      const selectNone = document.createElement('button');
+      selectNone.type = 'button';
+      selectNone.className = 'rn-dl-picker-link';
+      selectNone.textContent = 'Clear all';
+      tools.append(count, selectAll, selectNone);
+
+      const list = document.createElement('div');
+      list.className = 'rn-dl-picker-list';
+      const boxes = [];
+      for (const ep of episodes) {
+        const item = document.createElement('label');
+        item.className = 'rn-dl-picker-item';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = true;
+        box.value = String(ep);
+        box.dataset.episode = String(ep);
+        const text = document.createElement('span');
+        text.textContent = `Episode ${ep}`;
+        item.append(box, text);
+        list.appendChild(item);
+        boxes.push(box);
+      }
+
+      const foot = document.createElement('div');
+      foot.className = 'rn-dl-dialog-foot';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'rn-dl-picker-cancel';
+      cancel.textContent = 'Cancel';
+      const confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.className = 'rn-dl-picker-confirm';
+
+      const update = () => {
+        const chosen = boxes.filter((b) => b.checked);
+        count.textContent = `${chosen.length} of ${boxes.length} selected`;
+        confirm.disabled = chosen.length === 0;
+        confirm.textContent = chosen.length
+          ? `Download ${chosen.length} episode${chosen.length === 1 ? '' : 's'}`
+          : 'Download selected';
+        selectAll.disabled = chosen.length === boxes.length;
+        selectNone.disabled = chosen.length === 0;
+      };
+
+      for (const box of boxes) box.addEventListener('change', update);
+      selectAll.addEventListener('click', () => {
+        for (const box of boxes) box.checked = true;
+        update();
+      });
+      selectNone.addEventListener('click', () => {
+        for (const box of boxes) box.checked = false;
+        update();
+      });
+      cancel.addEventListener('click', () => finish(null));
+      confirm.addEventListener('click', () => {
+        const selected = boxes.filter((b) => b.checked).map((b) => Number(b.value));
+        finish(selected.length ? selected : null);
+      });
+      overlay.addEventListener('click', (event) => {
+        if (event.target === overlay) finish(null);
+      });
+      const onKey = (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          finish(null);
+        }
+      };
+      document.addEventListener('keydown', onKey, true);
+      local.pickerCleanup = () => document.removeEventListener('keydown', onKey, true);
+
+      foot.append(cancel, confirm);
+      dialog.append(head, tools, list, foot);
+      overlay.appendChild(dialog);
+      (document.body || document.documentElement).appendChild(overlay);
+      update();
+      const first = boxes[0];
+      if (first) {
+        try { confirm.focus(); } catch { /* ignore */ }
+      }
+    });
   }
 
   async function loadEpisodes(slug) {
@@ -236,13 +392,19 @@
     try {
       const data = await loadEpisodes(slug);
       if (!data.episodes.length) throw new Error('No episodes found for this series.');
+      local.busyText = 'Choose episodes…';
+      render();
+      const selected = await openEpisodePicker(data);
+      if (!selected || !selected.length) return;
+      local.busyText = 'Starting download…';
+      render();
       const lang = local.pref && local.pref.lang === 'dub' ? 'dub' : 'sub';
       const resp = await chrome.runtime.sendMessage({
         type: 'start-job',
         payload: {
           slug,
           title: data.title,
-          episodes: data.episodes,
+          episodes: selected,
           lang,
           anilistId: data.anilistId,
           malId: data.malId,
@@ -251,11 +413,14 @@
       if (!resp || !resp.ok) {
         throw new Error(resp && resp.error ? resp.error : 'The download job could not start.');
       }
-      const count = data.episodes.length;
-      showToast(`Download job started — ${count} episode${count === 1 ? '' : 's'} queued.`, false);
+      const count = selected.length;
+      const atOnce = normalizePref(local.pref).concurrency;
+      const batch = atOnce > 1 ? `, ${Math.min(atOnce, count)} at once` : '';
+      showToast(`Download job started — ${count} episode${count === 1 ? '' : 's'} queued${batch}.`, false);
     } catch (err) {
       showToast(errorText(err), true);
     } finally {
+      closeEpisodePicker();
       local.busy = false;
       local.busyText = '';
       render();
@@ -264,8 +429,9 @@
 
   async function onLangClick() {
     if (local.busy || isRunning(local.job)) return;
-    const current = local.pref && local.pref.lang === 'dub' ? 'dub' : 'sub';
-    local.pref = { ...(local.pref || {}), lang: current === 'dub' ? 'sub' : 'dub' };
+    const pref = normalizePref(local.pref);
+    const current = pref.lang;
+    local.pref = { ...pref, lang: current === 'dub' ? 'sub' : 'dub' };
     render();
     try {
       await chrome.storage.local.set({ pref: local.pref });
@@ -278,7 +444,7 @@
     try {
       const stored = await chrome.storage.local.get(['job', 'pref']);
       local.job = stored.job || null;
-      local.pref = stored.pref && stored.pref.lang ? stored.pref : { lang: 'sub' };
+      local.pref = normalizePref(stored.pref);
     } catch (err) {
       showToast(errorText(err), true);
     }
@@ -289,7 +455,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.pref) {
-      local.pref = changes.pref.newValue && changes.pref.newValue.lang ? changes.pref.newValue : { lang: 'sub' };
+      local.pref = normalizePref(changes.pref.newValue);
     }
     if (changes.job) {
       const prev = changes.job.oldValue || null;
@@ -318,7 +484,10 @@
 
   const observer = new MutationObserver(scheduleEnsure);
   observer.observe(document.documentElement, { childList: true, subtree: true });
-  window.addEventListener('popstate', scheduleEnsure);
+  window.addEventListener('popstate', () => {
+    closeEpisodePicker();
+    scheduleEnsure();
+  });
 
   loadState();
 })();

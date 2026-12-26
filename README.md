@@ -24,13 +24,14 @@ Clicking through a whole season is twenty tabs and twelve countdowns. This exten
 
 - **Download Series** sits at the right end of the anime page's action row, next to **Watch Now**, **Edit List**, and **Share**.
 - **SUB / DUB** is a split-button toggle on the page, mirrored in the popup. The choice is saved.
-- **Every episode, in order.** A watch tab opens, the FlixCloud player's download control is pressed, and the episode is taken through **Get Download Link** → countdown and verification → **Download File**.
+- **Choose episodes.** Clicking **Download Series** opens an episode picker with every episode checked by default. Select exactly the episodes you want, or use **Select all** / **Clear all**, then start the job.
+- **Episodes at once.** The popup lets you choose **1, 6, 12, or 24** episodes to run at the same time (default **6**), and the choice is saved. The background looks up each episode's FlixCloud source directly and opens its `/d/<aid>` page without visiting the Re:ANIME watch page first. Each page goes through **Get Download Link** → instant countdown and verification → **Download File** as soon as that tab is ready, then closes and frees the slot for the next episode.
 - **Chrome's built-in downloader saves the file.** The extension captures the signed file link and starts it with `chrome.downloads.download`, so it lands in Chrome's own downloads instead of being handed to Free Download Manager.
-- **Live progress and a stop switch.** The popup shows the current episode, the FlixCloud status, per-episode ticks, and a **Stop job** button.
-- **Clean tabs.** The watch tab closes as soon as the download page opens; the download page closes shortly after Chrome accepts the file; every remaining job tab closes when the job ends or is stopped.
+- **Live progress and a stop switch.** The popup shows how many episodes are running at once, the active episodes and their FlixCloud status, per-episode ticks, and a **Stop job** button.
+- **Clean tabs.** The download page closes shortly after Chrome accepts the file; every remaining job tab closes when the job ends or is stopped. If the direct FlixCloud lookup fails, the extension falls back to opening the watch tab and pressing the player download control.
 - **No build step, no dependencies, no remote code.** Load the folder and go.
 
-> **Queue behaviour:** episodes are staged one at a time, about 25–30 seconds apart. Chrome's downloads overlap: episode 2 starts while episode 1 is still transferring, so several files can be in progress at once.
+> **Parallel behaviour:** episodes run in a pool, up to the chosen **Episodes at once** value (1, 6, 12, or 24; default 6). With 6 selected, six FlixCloud download pages open together in background tabs, and as each one finishes its slot is reused for the next episode. A small MAIN-world shim on the FlixCloud `/d/` page keeps its Page Visibility state looking visible, uses timer-backed `requestAnimationFrame`, zeroes the 12-second countdown, and is also injected into the Turnstile iframe so verification does not stall in background tabs. Each tab starts verification as soon as its own page has loaded. Every file is still handed to the browser's own downloader, so transfers continue after the job tabs close.
 
 ## Screenshots
 
@@ -44,7 +45,7 @@ Clicking through a whole season is twenty tabs and twelve countdowns. This exten
     <td width="32%" valign="top">
       <img src="docs/popup.png" alt="Extension popup showing episode progress and Stop job button">
       <br>
-      <sub><b>The popup</b> tracks the current episode, shows finished and failed episodes, and can stop the job.</sub>
+      <sub><b>The popup</b> tracks the active episodes, shows finished and failed episodes, and can stop the job.</sub>
     </td>
   </tr>
 </table>
@@ -103,19 +104,18 @@ Load the repository root in Chrome or Opera, or `mozilla/manifest.json` in Firef
 ## Use
 
 1. Open an anime page on [reanime.cz](https://reanime.cz), for example `https://reanime.cz/anime/solo-leveling-gyycz8`.
-2. Pick **SUB** or **DUB** on the split button next to **Download Series**, or in the popup. The preference is saved for the next run.
-3. Press **Download Series**. The button becomes `Downloading 3/12` and the popup shows the live stage.
+2. Pick **SUB** or **DUB** on the split button next to **Download Series**, or in the popup. In the popup, also pick how many **Episodes at once** to run: **1**, **6**, **12**, or **24**. Both preferences are saved for the next run.
+3. Press **Download Series**, choose the episodes in the picker (all are selected by default), and confirm. The button becomes `Downloading 6/12` and the popup shows how many episodes are active, the live stage, and per-episode ticks.
 4. Press the button again, or **Stop job** in the popup, to cancel. Tabs are closed and episode results already finished are kept.
 5. Watch the files land in Chrome's download bubble or at `chrome://downloads`. They keep their FlixCloud filenames, for example `Solo_Leveling_-_S01E01_encoded.mkv`.
 
 For each episode, the extension:
 
-1. Opens `/watch/<slug>?ep=N&lang=<sub|dub>` in a background tab.
-2. Presses the download control in the FlixCloud player, or opens the same FlixCloud `/d/<aid>?v=<instance>` page itself if the player blocks the popup.
-3. Presses **Get Download Link** and waits for the countdown, Cloudflare Turnstile, and preparation to finish.
-4. Presses **Download File**, catches the signed file link the page creates, and prevents the page's own anchor download.
-5. Sends the link to the background worker, which starts it with `chrome.downloads.download`. Chrome's built-in downloader takes it from there.
-6. Closes the episode's tabs and moves to the next episode.
+1. Looks up the episode's FlixCloud source from the Re:ANIME API and opens `/d/<aid>?v=<instance>` directly. If that lookup fails, it falls back to opening `/watch/<slug>?ep=N&lang=<sub|dub>` in a background tab and pressing the player's download control.
+2. Presses **Get Download Link** and waits for the countdown, Cloudflare Turnstile, and preparation to finish.
+3. Presses **Download File**, catches the signed file link the page creates, and prevents the page's own anchor download.
+4. Sends the link to the background worker, which starts it with `chrome.downloads.download`. Chrome's built-in downloader takes it from there.
+5. Closes the episode's tabs and frees the slot for the next episode, while up to **Episodes at once** episodes run concurrently in background tabs. Each tab starts verification as soon as its own page has loaded; countdowns finish instantly and Cloudflare checks run concurrently across all open tabs. The shim inside the Turnstile iframe keeps background tabs visible/active so verification does not stall.
 
 If a Cloudflare check needs a human click, the extension brings that FlixCloud tab to the front and the popup shows `Complete the check above to continue.`
 
@@ -124,9 +124,9 @@ If a Cloudflare check needs a human click, the extension brings that FlixCloud t
 ```mermaid
 flowchart TD
     A["Anime page<br>/anime/:slug"] -->|Download Series| B["Read episode list<br>from /watch/:slug"]
-    B --> C["Open watch tab"]
-    C --> D["FlixCloud embed loads"]
-    D --> E["Press player download control"]
+    B --> C["Look up FlixCloud source<br>for each episode"]
+    C --> D["Open FlixCloud /d/:aid page directly"]
+    D --> E["Skip countdown in background<br>(visibility + timer shim)"]
     E --> F["FlixCloud /d/:aid page"]
     F --> G["Press Get Download Link"]
     G --> H["Countdown, Turnstile, preparation"]
@@ -134,7 +134,7 @@ flowchart TD
     I --> J["Capture signed file link"]
     J --> K["chrome.downloads.download()"]
     K --> L["Chrome built-in downloader"]
-    L --> M["Close episode tabs, next episode"]
+    L --> M["Close episode tabs, start next episode in the pool"]
 ```
 
 ### Why the file goes to Chrome, not FDM
@@ -147,7 +147,7 @@ That makes the download item belong to this extension (`byExtensionId` is set). 
 
 `mozilla/` is a self-contained port with the same features. It runs `background.js` as an event page, because Firefox does not support extension service workers, and saves files with Firefox's own downloader.
 
-FlixCloud's pop-up ad script swallows clicks until its ad tab opens, and Firefox's pop-up blocker stops that tab. When a click does not reach the button, the Firefox build calls the button's own handler instead. The countdown and Cloudflare check still run as usual.
+FlixCloud's pop-up ad script swallows clicks until its ad tab opens, and Firefox's pop-up blocker stops that tab. When a click does not reach the button, the Firefox build calls the button's own handler instead. The countdown and Cloudflare check still run as usual. The Firefox/Zen build has the same **Episodes at once** selector, direct FlixCloud lookup, and background-timer shim as Chrome and Opera.
 
 Whether Free Download Manager's Firefox integration also leaves these downloads alone has not been checked.
 
@@ -156,11 +156,12 @@ Whether Free Download Manager's Firefox integration also leaves these downloads 
 | File | Role |
 |---|---|
 | `manifest.json` | MV3 manifest, permissions, content-script matches |
-| `background.js` | Episode queue, tab tracking, popup-tab claim, FlixCloud API fallback, `chrome.downloads.download()` |
+| `background.js` | Parallel episode pool (1–24 at once), direct FlixCloud API lookup, tab tracking, popup-tab fallback, `chrome.downloads.download()` |
 | `content-anime.js` | Injects the Download Series split button, reads the episode list from the watch page, talks to the background |
 | `content-anime.css` | Button, language segment, mobile layout, toasts |
 | `content-flix.js` | `/e/` player download control; `/d/` Get Download Link → countdown → Download File; captures the signed link |
-| `popup.html`, `popup.css`, `popup.js` | Status, SUB/DUB preference, Stop job |
+| `content-flix-main.js` | MAIN-world shim on `/d/` pages and the Cloudflare Turnstile iframe: keeps Page Visibility visible, ignores visibilitychange listeners, uses timer-backed `requestAnimationFrame`, and compresses FlixCloud's countdown interval when `content-flix.js` sets `data-rn-skip-timers` |
+| `popup.html`, `popup.css`, `popup.js` | Status, SUB/DUB preference, episodes-at-once selector, Stop job |
 | `tools/make-icons.py` | Regenerates `icons/icon16.png`, `icon48.png`, `icon128.png` |
 | `mozilla/` | Firefox and Zen port |
 | `tools/package.sh` | Builds the release files for all four browsers into `dist/` |
@@ -168,17 +169,19 @@ Whether Free Download Manager's Firefox integration also leaves these downloads 
 
 ### How the episode list is found
 
-The anime page does not render an episode list, so `content-anime.js` fetches `/watch/<slug>` from the same origin and reads the episode ids out of the SSR payload. It also reads `anilist_id`, `mal_id`, and `episodes_total` for a fallback path. If the FlixCloud embed does not announce itself within 18 seconds, `background.js` asks `/api/flix/<anilistId>/<episode>?mal=<malId>` for the episode's FlixCloud source and opens the download page directly.
+The FlixCloud `/d/` page normally runs a client-side 12-second countdown (`setInterval(..., 1000)`). `content-flix.js` sets `data-rn-skip-timers` on the document only for the synchronous click that starts that countdown, then removes it immediately. `content-flix-main.js` drains only the countdown interval created while the flag is present via microtasks, so the 12-second countdown completes instantly (0s) while Turnstile's own timers stay untouched. The same shim is injected into the `challenges.cloudflare.com` Turnstile frame so Turnstile runs promptly even when the download tab is in the background.
+
+The anime page does not render an episode list, so `content-anime.js` fetches `/watch/<slug>` from the same origin and reads the episode ids out of the SSR payload. It also reads `anilist_id`, `mal_id`, and `episodes_total`. For each episode, `background.js` asks `/api/flix/<anilistId>/<episode>?mal=<malId>` for the episode's FlixCloud source and opens the `/d/<aid>` download page directly. If that lookup fails, it falls back to opening the watch tab; the embed's `embed-ready` message is only used as a last resort after 18 seconds.
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
-| `tabs` | Open and close the watch and FlixCloud tabs, and spot the download tab when the player opens it. |
+| `tabs` | Open and close the watch and FlixCloud tabs for every active episode, and spot the download tab when the player opens it. |
 | `downloads` | Start each file with Chrome's built-in download manager. |
-| `storage` | Keep job progress and the SUB/DUB preference in `chrome.storage.local`. |
+| `storage` | Keep job progress and the SUB/DUB / episodes-at-once preferences in `chrome.storage.local`. |
 | `https://reanime.cz/*` | Inject the button, read the episode list, and call the optional `/api/flix/...` fallback. |
-| `https://flixcloud.cc/*` | Run the player download control and the `/d/` download page flow. |
+| `https://flixcloud.cc/*` | Open the `/d/` download page directly (or the player download control on fallback) and run the download flow. |
 
 No analytics, no remote scripts, no background network calls beyond reanime.cz and FlixCloud.
 
@@ -188,17 +191,17 @@ No analytics, no remote scripts, no background network calls beyond reanime.cz a
 |---|---|---|
 | No **Download Series** button | The content script only mounts on `/anime/<slug>` pages and re-mounts after SPA navigation. The site's action row may have changed. | Reload the anime page. If it still misses, check the selector in `findRow()` in `content-anime.js`. |
 | The first press does nothing, or opens an ad | Re:ANIME's ad script took the first click on the page. | Press the button again. |
-| `No FlixCloud source was found for episode N.` | Re:ANIME has no FlixCloud source for that episode, or the embed never loaded and the API returned an empty server list. | The job skips it and continues. Retry the episode later if the source was just added. |
-| `Complete the check above to continue.` | FlixCloud's Cloudflare Turnstile wants a click. | The tab is brought to the front; complete the check there. The job waits up to two minutes. |
+| `No FlixCloud source was found for episode N.` | Re:ANIME has no FlixCloud source for that episode: the direct API lookup failed, the watch-page embed never loaded, and the retry lookup returned an empty server list. | That episode fails and the rest of the pool keeps going. Retry the episode later if the source was just added. |
+| `Complete the check above to continue.` | FlixCloud's Cloudflare Turnstile wants a click. | The tab is brought to the front; complete the check there. The job waits up to two minutes. With many episodes at once, several checks may need attention. |
 | `FlixCloud could not prepare the download (verification failed).` | Turnstile failed after two retries. | Run the episode again, or disable content blockers for `flixcloud.cc` and retry. |
 | `FlixCloud produced no download link when Download File was pressed.` | The page changed how it builds the signed link, or the click was swallowed before the anchor appeared. | Check the FlixCloud page markup/scripts; the capture lives in `content-flix.js`. |
-| `The job was interrupted when the extension background restarted.` | Chrome stopped the service worker mid-job and the queue was recovered. | Start the job again from the anime page. |
-| Popup says `Stopped · … not started.` | The job was cancelled or stopped. | Already-finished episodes are kept; start again to queue the rest. |
+| `The job was interrupted when the extension background restarted.` | Chrome stopped the service worker mid-job and the active episode tabs were closed on recovery. | Start the job again from the anime page. |
+| Popup says `Stopped · … not finished.` | The job was cancelled or stopped. | Already-finished episodes are kept; start again to queue the rest. |
 
 More notes:
 
 - Built for `reanime.cz` and `flixcloud.cc`; other Re:ANIME mirror domains are not matched.
-- Files are large: the Solo Leveling episodes checked were 441 MB and 562 MB. Check free disk space before a full season.
+- Files are large: the Solo Leveling episodes checked were 441 MB and 562 MB. Check free disk space before a full season. Higher episodes-at-once values open more tabs and can use more memory and bandwidth; choose 1 if you want the old sequential behaviour.
 - The download filename comes from the FlixCloud page heading. `conflictAction: 'uniquify'` lets Chrome add a suffix instead of overwriting an existing file.
 - The extension passes `saveAs: false`, so each file starts without a Save As chooser and keeps the FlixCloud filename.
 - Site markup and class names can change. The flow uses a mix of stable ids, FlixCloud button text, and a few class selectors; when the site changes, the popup's failing step points at the part to update.
@@ -209,10 +212,11 @@ More notes:
 ```text
 reanime-auto-download/
 ├── manifest.json          MV3 manifest
-├── background.js          episode queue and download handoff
+├── background.js          parallel episode pool and download handoff
 ├── content-anime.js       button, episode list, job start
 ├── content-anime.css      button and toast styles
 ├── content-flix.js        player control, download page flow, signed-link capture
+├── content-flix-main.js   MAIN-world background-timer shim for the /d/ page
 ├── popup.html             popup markup
 ├── popup.css              popup styles
 ├── popup.js               popup behaviour
@@ -242,7 +246,7 @@ reanime-auto-download/
   python3 tools/make-icons.py
   ```
 
-- **Two copies.** `mozilla/` holds its own copies of the scripts. Make shared changes in both places.
+- **Two copies.** `mozilla/` holds its own copies of the scripts. Make shared changes in both places; `tools/package.sh` derives the Opera and Zen builds from the Chrome and Firefox sources.
 - **Packaging.** Build every release file into `dist/`; the versions in both manifests must match:
 
   ```bash

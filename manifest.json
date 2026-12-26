@@ -10,7 +10,8 @@
   ],
   "host_permissions": [
     "https://reanime.cz/*",
-    "https://flixcloud.cc/*"
+    "https://flixcloud.cc/*",
+    "https://challenges.cloudflare.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -52,6 +53,27 @@
       ],
       "all_frames": true,
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://flixcloud.cc/d/*"
+      ],
+      "js": [
+        "content-flix-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://challenges.cloudflare.com/*"
+      ],
+      "js": [
+        "content-flix-main.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ]
 }

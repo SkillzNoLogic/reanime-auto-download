@@ -151,9 +151,29 @@
         const text = textOf(button);
         if (/Get Download Link|Download File|Try Again|Downloads Disabled/i.test(text)) return button;
       }
-      await sleep(200);
+      await sleep(25);
     }
     return null;
+  }
+
+  // FlixCloud creates its 1s countdown interval synchronously inside the click
+  // handler for Get Download Link / Try Again. Mark only that synchronous call so
+  // the shim drains the countdown instantly (0s) without touching Turnstile's timers.
+  function pressWithFastCountdown(button) {
+    try {
+      document.documentElement.setAttribute('data-rn-skip-timers', '1');
+    } catch {
+      // Attribute shim unavailable; the normal countdown still works.
+    }
+    try {
+      pressButton(button);
+    } finally {
+      try {
+        document.documentElement.removeAttribute('data-rn-skip-timers');
+      } catch {
+        // Ignore.
+      }
+    }
   }
 
   async function runDownloadFlow(report, captureSignedDownload) {
@@ -169,10 +189,10 @@
 
     const initial = textOf(button);
     if (/Try Again/i.test(initial)) {
-      pressButton(button);
+      pressWithFastCountdown(button);
       report('link', 'Pressed Try Again');
     } else if (/Get Download Link/i.test(initial)) {
-      pressButton(button);
+      pressWithFastCountdown(button);
       report('link', 'Pressed Get Download Link');
     }
 
@@ -241,18 +261,18 @@
         ) {
           linkClicks += 1;
           lastLinkClick = Date.now();
-          pressButton(current);
+          pressWithFastCountdown(current);
           report('link', 'Pressed Get Download Link again');
         }
 
         if (/Try Again/i.test(text)) {
-          if (retries >= 2) {
+          if (retries >= 3) {
             return { ok: false, error: 'FlixCloud could not prepare the download (verification failed).' };
           }
           retries += 1;
           report('retry', 'Retrying the FlixCloud check');
-          pressButton(current);
-          await sleep(600);
+          pressWithFastCountdown(current);
+          await sleep(1000);
           continue;
         }
 
@@ -260,7 +280,7 @@
           return { ok: false, error: 'Downloads are disabled on FlixCloud right now.' };
         }
       }
-      await sleep(250);
+      await sleep(50);
     }
 
     return { ok: false, error: 'Timed out waiting for FlixCloud to prepare the download.' };
@@ -292,7 +312,7 @@
     );
 
     let hello = null;
-    for (let attempt = 0; attempt < 8; attempt += 1) {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
       try {
         hello = await chrome.runtime.sendMessage({ type: 'download-hello', aid });
       } catch {
@@ -300,7 +320,7 @@
       }
       if (hello && hello.managed) break;
       // The background may still be registering this tab right after creating it.
-      await sleep(400);
+      await sleep(50);
     }
     if (!hello || !hello.managed) return;
 

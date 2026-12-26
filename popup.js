@@ -1,7 +1,9 @@
 // Context: Chrome MV3 extension popup, reads job/pref from chrome.storage.local.
 
 (() => {
-  const state = { job: null, pref: { lang: 'sub' } };
+  const CONCURRENCY_OPTIONS = [1, 6, 12, 24];
+  const DEFAULT_CONCURRENCY = 6;
+  const state = { job: null, pref: { lang: 'sub', concurrency: DEFAULT_CONCURRENCY } };
 
   const el = {
     langSub: document.getElementById('lang-sub'),
@@ -12,6 +14,7 @@
     progress: document.getElementById('progress'),
     progressFill: document.getElementById('progress-fill'),
     chips: document.getElementById('chips'),
+    concurrency: Array.from(document.querySelectorAll('#concurrency [data-concurrency]')),
     stop: document.getElementById('stop'),
   };
 
@@ -19,8 +22,18 @@
     return !!job && (job.status === 'running' || job.status === 'stopping');
   }
 
+  function normalizeConcurrency(value) {
+    const n = Number(value);
+    return CONCURRENCY_OPTIONS.includes(n) ? n : DEFAULT_CONCURRENCY;
+  }
+
   function normalizedPref(pref) {
-    return pref && pref.lang === 'dub' ? { ...pref, lang: 'dub' } : { ...(pref || {}), lang: 'sub' };
+    const base = pref && typeof pref === 'object' ? pref : {};
+    return {
+      ...base,
+      lang: base.lang === 'dub' ? 'dub' : 'sub',
+      concurrency: normalizeConcurrency(base.concurrency),
+    };
   }
 
   function countResults(job) {
@@ -36,7 +49,7 @@
     const fragment = document.createDocumentFragment();
     const episodes = Array.isArray(job.episodes) ? job.episodes : [];
     const results = job.results || {};
-    const currentEpisode = job.current && running ? job.current.episode : null;
+    const progress = running && job.progress && typeof job.progress === 'object' ? job.progress : {};
 
     for (const episode of episodes) {
       const chip = document.createElement('span');
@@ -51,9 +64,10 @@
         chip.classList.add('failed');
         chip.textContent = `${episode} ✕`;
         chip.title = `Episode ${episode} — failed: ${result.error || 'unknown error'}`;
-      } else if (currentEpisode === episode) {
+      } else if (progress[episode]) {
         chip.classList.add('current');
-        chip.title = `Episode ${episode} — in progress`;
+        const detail = progress[episode].text || progress[episode].stage || 'in progress';
+        chip.title = `Episode ${episode} — ${detail}`;
       } else {
         chip.title = `Episode ${episode} — pending`;
       }
@@ -73,6 +87,13 @@
     el.langDub.setAttribute('aria-pressed', pref.lang === 'dub' ? 'true' : 'false');
     el.langSub.disabled = running;
     el.langDub.disabled = running;
+    for (const button of el.concurrency) {
+      const value = Number(button.dataset.concurrency);
+      const active = value === pref.concurrency;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      button.disabled = running;
+    }
 
     if (!job) {
       el.dot.className = 'dot';
@@ -98,18 +119,26 @@
 
     let text;
     if (running) {
+      const progress = job.progress && typeof job.progress === 'object' ? job.progress : {};
+      const active = Object.values(progress)
+        .filter((entry) => entry && Number.isFinite(Number(entry.episode)))
+        .sort((a, b) => Number(a.episode) - Number(b.episode));
+      const atOnce = normalizeConcurrency(job.concurrency);
       if (job.status === 'stopping') {
         text = 'Stopping and closing tabs…';
-      } else if (job.current) {
-        text = `Episode ${job.current.episode} of ${total} · ${job.current.text || job.current.stage || 'Working…'}`;
+      } else if (active.length) {
+        const lead = active[0];
+        const detail = lead.text || lead.stage || 'Working…';
+        const extra = active.length > 1 ? ` (+${active.length - 1} more)` : '';
+        text = `${active.length} of ${atOnce} at once · ${completed}/${total} finished · Ep ${lead.episode}: ${detail}${extra}`;
       } else {
-        text = `Starting · ${total} episode${total === 1 ? '' : 's'} queued`;
+        text = `Starting · ${total} episode${total === 1 ? '' : 's'} queued · ${atOnce} at once`;
       }
     } else if (job.status === 'done') {
       text = `${counts.done} downloaded${counts.failed ? `, ${counts.failed} failed` : ''}. All job tabs are closed.`;
     } else if (job.status === 'cancelled') {
       const remaining = Math.max(0, total - completed);
-      text = `Stopped · ${counts.done} downloaded${counts.failed ? `, ${counts.failed} failed` : ''} · ${remaining} not started.`;
+      text = `Stopped · ${counts.done} downloaded${counts.failed ? `, ${counts.failed} failed` : ''} · ${remaining} not finished.`;
       if (job.error) text += ` ${job.error}`;
     } else if (job.status === 'error') {
       text = job.error ? `Job failed: ${job.error}` : 'Job failed.';
@@ -151,8 +180,22 @@
     }
   }
 
+  async function setConcurrency(value) {
+    if (isRunning(state.job)) return;
+    state.pref = normalizedPref({ ...(state.pref || {}), concurrency: value });
+    render();
+    try {
+      await chrome.storage.local.set({ pref: state.pref });
+    } catch {
+      // Popup closes; storage stays with the previous preference.
+    }
+  }
+
   el.langSub.addEventListener('click', () => setLang('sub'));
   el.langDub.addEventListener('click', () => setLang('dub'));
+  for (const button of el.concurrency) {
+    button.addEventListener('click', () => setConcurrency(Number(button.dataset.concurrency)));
+  }
 
   el.stop.addEventListener('click', async () => {
     if (!isRunning(state.job)) return;

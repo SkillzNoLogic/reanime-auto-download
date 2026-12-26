@@ -7,7 +7,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
-FILES=(manifest.json background.js content-anime.js content-anime.css content-flix.js popup.html popup.css popup.js icons)
+FILES=(manifest.json background.js content-anime.js content-anime.css content-flix.js content-flix-main.js popup.html popup.css popup.js icons)
 VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/manifest.json")"
 MOZ_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/mozilla/manifest.json")"
 [ "$VERSION" = "$MOZ_VERSION" ] || { echo "Version mismatch: $VERSION vs $MOZ_VERSION" >&2; exit 1; }

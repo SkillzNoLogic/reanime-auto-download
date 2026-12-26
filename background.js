@@ -1,5 +1,5 @@
 // Context: Chrome MV3 service worker, extension Re:ANIME Auto Download.
-// One episode at a time: watch tab -> FlixCloud embed -> /d/ page -> Download File.
+// Runs up to a chosen number of episodes at once: watch tab -> FlixCloud embed -> /d/ page -> Download File.
 // Job state lives in chrome.storage.local so the popup and anime tab can read it.
 
 const REANIME_ORIGIN = 'https://reanime.cz';
@@ -8,10 +8,15 @@ const EPISODE_TIMEOUT_MS = 180000;
 const EMBED_FALLBACK_MS = 18000;
 const POPUP_GRACE_MS = 1500;
 const KEEPALIVE_MS = 20000;
+const CONCURRENCY_OPTIONS = [1, 6, 12, 24];
+const DEFAULT_CONCURRENCY = 6;
 
 let run = null;
 let startLock = false;
 let keepAliveTimer = null;
+let saveChain = Promise.resolve();
+let pendingSaveTimer = null;
+let pendingSaveJob = null;
 const runtimeByWatchTab = new Map();
 const runtimeByDownloadTab = new Map();
 
@@ -24,13 +29,42 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function normalizeConcurrency(value) {
+  const n = Number(value);
+  return CONCURRENCY_OPTIONS.includes(n) ? n : DEFAULT_CONCURRENCY;
+}
+
 async function getJob() {
   const stored = await chrome.storage.local.get('job');
   return stored.job || null;
 }
 
-async function saveJob(job) {
-  await chrome.storage.local.set({ job });
+function saveJob(job) {
+  const snapshot = JSON.parse(JSON.stringify(job));
+  const next = saveChain.then(() => chrome.storage.local.set({ job: snapshot }));
+  saveChain = next.catch(() => {});
+  return next;
+}
+
+// Progress messages arrive several times a second per episode. Coalesce them so
+// 24 parallel episodes do not hammer storage with a write on every tick.
+function scheduleProgressSave(job) {
+  pendingSaveJob = job;
+  if (pendingSaveTimer) return;
+  pendingSaveTimer = setTimeout(() => {
+    pendingSaveTimer = null;
+    const target = pendingSaveJob;
+    pendingSaveJob = null;
+    if (target && run && run.job === target) saveJob(target).catch(() => {});
+  }, 250);
+}
+
+function cancelPendingSave() {
+  if (pendingSaveTimer) {
+    clearTimeout(pendingSaveTimer);
+    pendingSaveTimer = null;
+  }
+  pendingSaveJob = null;
 }
 
 async function closeTabSafe(tabId) {
@@ -42,15 +76,30 @@ async function closeTabSafe(tabId) {
   }
 }
 
+function jobTabIds(job) {
+  const ids = new Set();
+  if (job && job.progress && typeof job.progress === 'object') {
+    for (const entry of Object.values(job.progress)) {
+      if (!entry || !Array.isArray(entry.tabIds)) continue;
+      for (const id of entry.tabIds) ids.add(id);
+    }
+  }
+  if (job && job.current && Array.isArray(job.current.tabIds)) {
+    for (const id of job.current.tabIds) ids.add(id);
+  }
+  return [...ids];
+}
+
 async function recover() {
   try {
     const job = await getJob();
     if (job && (job.status === 'running' || job.status === 'stopping')) {
       // A service worker start with a live-looking job means the old runner died.
-      const ids = Array.isArray(job.current && job.current.tabIds) ? job.current.tabIds : [];
+      const ids = jobTabIds(job);
       for (const id of ids) await closeTabSafe(id);
       job.status = 'cancelled';
       job.current = null;
+      job.progress = {};
       job.finishedAt = Date.now();
       job.error = 'The job was interrupted when the extension background restarted. Start it again from the anime page.';
       await saveJob(job);
@@ -76,20 +125,37 @@ function stopKeepAlive() {
   }
 }
 
+
 function failRuntime(rt, error) {
   if (!rt || rt.finished) return;
   rt.resolve({ status: 'failed', error });
 }
 
+function persistRuntime(rt) {
+  const job = run && run.job;
+  if (!job || job.id !== rt.jobId) return;
+  const entry = job.progress && job.progress[rt.episode];
+  if (entry) {
+    entry.stage = rt.stage;
+    entry.text = rt.text;
+    entry.tabIds = rt.tabIds.slice();
+  }
+  saveJob(job).catch(() => {});
+}
+
 function updateRuntimeStage(rt, stage, text) {
   if (!rt || rt.finished) return;
+  if (rt.stage === stage && rt.text === text) return;
   rt.stage = stage;
   rt.text = text;
   const job = run && run.job;
-  if (!job || !job.current || job.current.episode !== rt.episode) return;
-  job.current.stage = stage;
-  job.current.text = text;
-  saveJob(job).catch(() => {});
+  if (!job || job.id !== rt.jobId) return;
+  const entry = job.progress && job.progress[rt.episode];
+  if (entry) {
+    entry.stage = stage;
+    entry.text = text;
+  }
+  scheduleProgressSave(job);
 }
 
 function parseFlixEmbed(link) {
@@ -150,12 +216,9 @@ function claimPopupTab(rt, tab) {
     runtimeByWatchTab.delete(rt.watchTabId);
     closeTabSafe(rt.watchTabId);
   }
-  updateRuntimeStage(rt, 'download-page', 'Opening the FlixCloud download page');
-  const job = run && run.job;
-  if (job && job.current) {
-    job.current.tabIds = rt.tabIds.slice();
-    saveJob(job).catch(() => {});
-  }
+  rt.stage = 'download-page';
+  rt.text = 'Opening the FlixCloud download page';
+  persistRuntime(rt);
 }
 
 async function openDownloadTab(rt) {
@@ -182,12 +245,9 @@ async function openDownloadTab(rt) {
     rt.tabIds.push(tab.id);
     if (rt.ctx) rt.ctx.tabIds.add(tab.id);
     runtimeByDownloadTab.set(tab.id, rt);
-    updateRuntimeStage(rt, 'download-page', 'Opening the FlixCloud download page');
-    const job = run && run.job;
-    if (job && job.current) {
-      job.current.tabIds = rt.tabIds.slice();
-      await saveJob(job);
-    }
+    rt.stage = 'download-page';
+    rt.text = 'Opening the FlixCloud download page';
+    persistRuntime(rt);
   } catch (err) {
     failRuntime(rt, `Could not open the FlixCloud download page: ${errorText(err)}`);
   }
@@ -214,7 +274,9 @@ async function handleEmbedReady(message, sender) {
 
   updateRuntimeStage(rt, 'player', 'Pressing the player download button');
 
-  if (message.hasControl) {
+  const job = run && run.job;
+  const parallel = !!job && normalizeConcurrency(job.concurrency) > 1;
+  if (message.hasControl && !parallel) {
     rt.awaitingPopup = true;
     rt.popupTimer = setTimeout(() => {
       rt.popupTimer = null;
@@ -365,6 +427,11 @@ async function startJob(payload) {
       .sort((a, b) => a - b);
     if (!episodes.length) return { ok: false, error: 'No episodes to download.' };
 
+    const stored = await chrome.storage.local.get('pref');
+    const pref = stored && stored.pref ? stored.pref : {};
+    const requested = payload.concurrency !== undefined ? payload.concurrency : pref.concurrency;
+    const concurrency = normalizeConcurrency(requested);
+
     const job = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       status: 'running',
@@ -372,8 +439,10 @@ async function startJob(payload) {
       title: payload.title || payload.slug,
       lang: payload.lang === 'dub' ? 'dub' : 'sub',
       episodes,
+      concurrency,
       index: 0,
       results: {},
+      progress: {},
       current: null,
       anilistId: payload.anilistId ? Number(payload.anilistId) : null,
       malId: payload.malId ? Number(payload.malId) : null,
@@ -382,19 +451,16 @@ async function startJob(payload) {
       error: null,
     };
 
-    const ctx = { job, cancelled: false, currentRuntime: null, tabIds: new Set() };
+    const ctx = { job, cancelled: false, runtimes: new Set(), tabIds: new Set() };
     run = ctx;
     await saveJob(job);
     startKeepAlive();
 
-    runJobLoop(ctx).catch(async (err) => {
-      try {
-        job.error = errorText(err);
-        if (ctx.currentRuntime && !ctx.currentRuntime.finished) {
-          ctx.currentRuntime.resolve({ status: 'failed', error: job.error });
-        }
-      } catch {
-        // Loop already tearing down.
+    runJobLoop(ctx).catch((err) => {
+      job.error = errorText(err);
+      ctx.cancelled = true;
+      for (const rt of [...ctx.runtimes]) {
+        if (!rt.finished) rt.resolve({ status: 'failed', error: job.error });
       }
     });
 
@@ -405,6 +471,20 @@ async function startJob(payload) {
 }
 
 async function stopJob() {
+  if (run) {
+    if (run.job.status !== 'running') return { ok: true };
+    run.cancelled = true;
+    run.job.status = 'stopping';
+    await saveJob(run.job);
+    for (const rt of [...run.runtimes]) {
+      if (!rt.finished) {
+        rt.cancelled = true;
+        rt.resolve({ status: 'cancelled' });
+      }
+    }
+    return { ok: true };
+  }
+
   const job = await getJob();
   if (!job || (job.status !== 'running' && job.status !== 'stopping')) {
     return { ok: true };
@@ -412,21 +492,13 @@ async function stopJob() {
   job.status = 'stopping';
   await saveJob(job);
 
-  if (run) {
-    run.cancelled = true;
-    const rt = run.currentRuntime;
-    if (rt && !rt.finished) {
-      rt.cancelled = true;
-      rt.resolve({ status: 'cancelled' });
-    }
-  } else {
-    const ids = Array.isArray(job.current && job.current.tabIds) ? job.current.tabIds : [];
-    for (const id of ids) await closeTabSafe(id);
-    job.status = 'cancelled';
-    job.current = null;
-    job.finishedAt = Date.now();
-    await saveJob(job);
-  }
+  const ids = jobTabIds(job);
+  for (const id of ids) await closeTabSafe(id);
+  job.status = 'cancelled';
+  job.progress = {};
+  job.current = null;
+  job.finishedAt = Date.now();
+  await saveJob(job);
   return { ok: true };
 }
 
@@ -474,17 +546,19 @@ async function cleanupRuntime(rt) {
     clearTimeout(rt.timeoutTimer);
     rt.timeoutTimer = null;
   }
-  if (rt.watchTabId) {
+  const ids = new Set(rt.tabIds);
+  if (rt.watchTabId !== null && rt.watchTabId !== undefined) {
+    ids.add(rt.watchTabId);
     runtimeByWatchTab.delete(rt.watchTabId);
-    await closeTabSafe(rt.watchTabId);
-    rt.watchTabId = null;
   }
-  if (rt.downloadTabId) {
+  if (rt.downloadTabId !== null && rt.downloadTabId !== undefined) {
+    ids.add(rt.downloadTabId);
     runtimeByDownloadTab.delete(rt.downloadTabId);
-    await closeTabSafe(rt.downloadTabId);
-    rt.downloadTabId = null;
   }
-  for (const id of rt.tabIds) await closeTabSafe(id);
+  rt.watchTabId = null;
+  rt.downloadTabId = null;
+  rt.tabIds = [];
+  await Promise.all([...ids].map((id) => closeTabSafe(id)));
 }
 
 async function runEpisode(ctx, episode) {
@@ -506,7 +580,7 @@ async function runEpisode(ctx, episode) {
     finished: false,
     cancelled: false,
     stage: 'opening',
-    text: 'Opening the watch tab',
+    text: 'Finding the FlixCloud source',
     tabIds: [],
     resolve: null,
   };
@@ -518,84 +592,123 @@ async function runEpisode(ctx, episode) {
     };
   });
 
-  ctx.currentRuntime = rt;
-  job.current = { episode, stage: 'opening', text: 'Opening the watch tab', tabIds: [] };
+  ctx.runtimes.add(rt);
+  if (!job.progress || typeof job.progress !== 'object') job.progress = {};
+  job.progress[episode] = {
+    episode,
+    stage: 'opening',
+    text: 'Finding the FlixCloud source',
+    tabIds: [],
+  };
   await saveJob(job);
 
   if (ctx.cancelled) {
     rt.resolve({ status: 'cancelled' });
-    ctx.currentRuntime = null;
-    return rt.promise;
-  }
+  } else {
+    rt.timeoutTimer = setTimeout(() => {
+      failRuntime(rt, `Episode ${episode} timed out.`);
+    }, EPISODE_TIMEOUT_MS);
 
-  rt.timeoutTimer = setTimeout(() => {
-    failRuntime(rt, `Episode ${episode} timed out.`);
-  }, EPISODE_TIMEOUT_MS);
-
-  rt.embedFallbackTimer = setTimeout(async () => {
-    rt.embedFallbackTimer = null;
-    if (rt.finished || rt.cancelled || rt.embedHandled) return;
-    const fallback = await flixFromApi(job, episode);
-    if (rt.finished || rt.cancelled || rt.embedHandled) return;
-    if (!fallback) {
-      failRuntime(rt, `No FlixCloud source was found for episode ${episode}.`);
-      return;
-    }
-    rt.embedHandled = true;
-    rt.aid = fallback.aid;
-    rt.v = fallback.v;
-    await openDownloadTab(rt);
-  }, EMBED_FALLBACK_MS);
-
-  try {
-    const url = `${REANIME_ORIGIN}/watch/${encodeURIComponent(job.slug)}?ep=${episode}&lang=${encodeURIComponent(job.lang || 'sub')}`;
-    const tab = await chrome.tabs.create({ url, active: false });
-    ctx.tabIds.add(tab.id);
+    updateRuntimeStage(rt, 'opening', 'Finding the FlixCloud source');
+    const direct = await flixFromApi(job, episode);
     if (rt.finished || rt.cancelled) {
-      await closeTabSafe(tab.id);
+      // Cancelled while looking up the FlixCloud source.
+    } else if (direct) {
+      rt.embedHandled = true;
+      rt.aid = direct.aid;
+      rt.v = direct.v;
+      await openDownloadTab(rt);
     } else {
-      rt.watchTabId = tab.id;
-      rt.tabIds.push(tab.id);
-      runtimeByWatchTab.set(tab.id, rt);
-      job.current.tabIds = [tab.id];
-      await saveJob(job);
+      updateRuntimeStage(rt, 'opening', 'Opening the watch tab');
+      rt.embedFallbackTimer = setTimeout(async () => {
+        rt.embedFallbackTimer = null;
+        if (rt.finished || rt.cancelled || rt.embedHandled) return;
+        const fallback = await flixFromApi(job, episode);
+        if (rt.finished || rt.cancelled || rt.embedHandled) return;
+        if (!fallback) {
+          failRuntime(rt, `No FlixCloud source was found for episode ${episode}.`);
+          return;
+        }
+        rt.embedHandled = true;
+        rt.aid = fallback.aid;
+        rt.v = fallback.v;
+        await openDownloadTab(rt);
+      }, EMBED_FALLBACK_MS);
+
+      try {
+        const url = `${REANIME_ORIGIN}/watch/${encodeURIComponent(job.slug)}?ep=${episode}&lang=${encodeURIComponent(job.lang || 'sub')}`;
+        const tab = await chrome.tabs.create({ url, active: false });
+        ctx.tabIds.add(tab.id);
+        if (rt.finished || rt.cancelled) {
+          await closeTabSafe(tab.id);
+        } else {
+          rt.watchTabId = tab.id;
+          rt.tabIds.push(tab.id);
+          runtimeByWatchTab.set(tab.id, rt);
+          persistRuntime(rt);
+        }
+      } catch (err) {
+        failRuntime(rt, `Could not open the watch tab for episode ${episode}: ${errorText(err)}`);
+      }
     }
-  } catch (err) {
-    failRuntime(rt, `Could not open the watch tab for episode ${episode}: ${errorText(err)}`);
   }
 
   const result = await rt.promise;
   await cleanupRuntime(rt);
-  if (ctx.currentRuntime === rt) ctx.currentRuntime = null;
+  ctx.runtimes.delete(rt);
   return result;
 }
 
 async function runJobLoop(ctx) {
   const job = ctx.job;
+  let firstError = null;
   try {
-    for (let i = 0; i < job.episodes.length; i += 1) {
-      if (ctx.cancelled) break;
-      job.index = i;
-      await saveJob(job);
-      const episode = job.episodes[i];
-      const result = await runEpisode(ctx, episode);
-      if (result.status === 'done' || result.status === 'failed') {
-        job.results[episode] = result;
+    const total = job.episodes.length;
+    const concurrency = Math.max(1, Math.min(normalizeConcurrency(job.concurrency), total));
+    let nextIndex = 0;
+
+    const worker = async () => {
+      while (!ctx.cancelled) {
+        const index = nextIndex;
+        if (index >= total) return;
+        nextIndex += 1;
+        const episode = job.episodes[index];
+        try {
+          const result = await runEpisode(ctx, episode);
+          if (result && (result.status === 'done' || result.status === 'failed')) {
+            job.results[episode] = result;
+          }
+        } catch (err) {
+          if (!firstError) firstError = err;
+          job.error = errorText(firstError);
+          ctx.cancelled = true;
+          for (const rt of [...ctx.runtimes]) {
+            if (!rt.finished) rt.resolve({ status: 'failed', error: job.error });
+          }
+        }
+        if (job.progress) delete job.progress[episode];
+        job.index = Math.min(total, Object.keys(job.results).length);
+        await saveJob(job);
       }
-      job.index = i + 1;
-      job.current = null;
-      await saveJob(job);
-      if (ctx.cancelled) break;
-      await sleep(500);
-    }
+    };
+
+    const workers = [];
+    for (let i = 0; i < concurrency; i += 1) workers.push(worker());
+    await Promise.all(workers);
   } catch (err) {
-    job.error = errorText(err);
-    const rt = ctx.currentRuntime;
-    if (rt && !rt.finished) rt.resolve({ status: 'failed', error: job.error });
+    if (!firstError) firstError = err;
+    job.error = errorText(firstError);
+    ctx.cancelled = true;
+    for (const rt of [...ctx.runtimes]) {
+      if (!rt.finished) rt.resolve({ status: 'failed', error: job.error });
+    }
   } finally {
-    if (ctx.currentRuntime) await cleanupRuntime(ctx.currentRuntime);
+    cancelPendingSave();
+    for (const rt of [...ctx.runtimes]) await cleanupRuntime(rt);
+    ctx.runtimes.clear();
     for (const id of ctx.tabIds) await closeTabSafe(id);
-    job.status = ctx.cancelled ? 'cancelled' : job.error ? 'error' : 'done';
+    job.status = job.error ? 'error' : ctx.cancelled ? 'cancelled' : 'done';
+    job.progress = {};
     job.current = null;
     job.finishedAt = Date.now();
     await saveJob(job);
@@ -605,13 +718,25 @@ async function runJobLoop(ctx) {
 }
 
 chrome.tabs.onCreated.addListener((tab) => {
-  const rt = run && run.currentRuntime;
-  if (!rt || rt.finished || rt.cancelled || rt.downloadTabId || !rt.awaitingPopup) return;
+  if (!run || run.cancelled) return;
   const url = tab.pendingUrl || tab.url || '';
-  const fromOurUrl = /^https:\/\/flixcloud\.cc\/d\//.test(url);
-  const fromOurTab = rt.watchTabId && tab.openerTabId === rt.watchTabId;
-  if (!fromOurUrl && !fromOurTab) return;
-  claimPopupTab(rt, tab);
+  const match = /^https:\/\/flixcloud\.cc\/d\/([^/?#]+)/.exec(url);
+  const fromFlixUrl = !!match;
+  const aid = match ? decodeURIComponent(match[1]) : null;
+  const candidates = [...run.runtimes].filter(
+    (rt) => rt && !rt.finished && !rt.cancelled && !rt.downloadTabId && rt.awaitingPopup
+  );
+  if (!candidates.length) return;
+
+  let target = null;
+  if (tab.openerTabId !== undefined) {
+    target = candidates.find((rt) => rt.watchTabId && tab.openerTabId === rt.watchTabId) || null;
+  }
+  if (!target && fromFlixUrl && aid) {
+    target = candidates.find((rt) => rt.aid && rt.aid === aid) || null;
+  }
+  if (!target && fromFlixUrl && candidates.length === 1) target = candidates[0];
+  if (target) claimPopupTab(target, tab);
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
